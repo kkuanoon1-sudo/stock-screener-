@@ -1,0 +1,969 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+อัปเดตข้อมูลหุ้นสำหรับแอปคัดหุ้น (Stock Screener)
+
+ดึงข้อมูลจาก Yahoo Finance บนเครื่อง Mac ของคุณเอง แล้วเขียนไฟล์
+  data/data.js      ให้หน้าเว็บ index.html อ่าน (เปิดจากเครื่องได้เลย)
+  data/stocks.json  ไฟล์เดียวกันแบบ JSON สำหรับเปิดบนมือถือ
+
+ใช้แค่ Python 3 ที่มากับเครื่อง ไม่ต้องติดตั้งอะไรเพิ่ม
+วิธีใช้:  python3 update_data.py            (ราคาใหม่ทุกครั้ง พื้นฐานใหม่ถ้าเก่ากว่า 3 วัน)
+          python3 update_data.py --full     (ดึงพื้นฐานใหม่ทั้งหมด)
+          python3 update_data.py AAPL 7203.T (ดึงเฉพาะหุ้นที่ระบุ แล้วรวมกับของเดิม)
+
+ข้อมูลจาก Yahoo Finance ใช้เพื่อการศึกษาส่วนตัวเท่านั้น ไม่ใช่คำแนะนำการลงทุน
+"""
+import json, os, sys, time, ssl, shutil, threading, random
+import urllib.request, urllib.parse, urllib.error, http.cookiejar
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone, timedelta
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(HERE, "data")
+CACHE_DIR = os.path.join(DATA_DIR, "cache")
+TICKERS_FILE = os.path.join(HERE, "tickers.txt")
+
+# ---- ตั้งค่า ----
+FUND_MAX_AGE_DAYS = 3        # ข้อมูลพื้นฐานเก่ากว่านี้จะดึงใหม่
+PRICE_DAYS_KEEP = 400        # เก็บราคาย้อนหลังกี่วันทำการ
+WORKERS = 3                  # ดึงพร้อมกันกี่ตัว (มากไป Yahoo จะบล็อกชั่วคราว)
+COPY_TO_ICLOUD = True        # คัดลอก stocks.json ไป iCloud Drive/StockScreener เพื่อเปิดบนมือถือ
+
+# ที่อยู่ของ Yahoo (เปลี่ยนได้ด้วยตัวแปรสภาพแวดล้อม ใช้ตอนทดสอบเท่านั้น)
+FC_URL = os.environ.get("YF_FC_URL", "https://fc.yahoo.com")
+Q1 = os.environ.get("YF_Q1", "https://query1.finance.yahoo.com")
+Q2 = os.environ.get("YF_Q2", "https://query2.finance.yahoo.com")
+HOME_URL = os.environ.get("YF_HOME", "https://finance.yahoo.com")
+
+UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+
+SEG_KEYS = ["tech", "semi", "bank", "fin", "health", "staples", "discr",
+            "comm", "energy", "indus", "util", "mat", "reit"]
+
+# ---------------------------------------------------------------- network
+def make_ssl_context():
+    ctx = ssl.create_default_context()
+    try:
+        import certifi  # มีในบางเครื่อง
+        ctx = ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        pass
+    return ctx
+
+
+class Yahoo:
+    def __init__(self):
+        self.jar = http.cookiejar.CookieJar()
+        self.ctx = make_ssl_context()
+        handlers = [urllib.request.HTTPCookieProcessor(self.jar)]
+        if self.ctx is not None:
+            handlers.append(urllib.request.HTTPSHandler(context=self.ctx))
+        self.opener = urllib.request.build_opener(*handlers)
+        self.crumb = None
+        self.lock = threading.Lock()
+        self.pause_until = 0.0
+
+    def _get(self, url, timeout=25):
+        req = urllib.request.Request(url, headers={
+            "User-Agent": UA, "Accept": "*/*", "Accept-Language": "en-US,en;q=0.9"})
+        with self.opener.open(req, timeout=timeout) as r:
+            return r.status, r.read()
+
+    def get_crumb(self, force=False):
+        with self.lock:
+            if self.crumb and not force:
+                return self.crumb
+            # ขั้นที่ 1: รับคุกกี้
+            for u in (FC_URL, HOME_URL):
+                try:
+                    self._get(u)
+                except urllib.error.HTTPError:
+                    pass  # fc.yahoo.com มักตอบ 404 แต่ให้คุกกี้มาแล้ว
+                except Exception:
+                    pass
+                # ขั้นที่ 2: ขอ crumb
+                for base in (Q1, Q2):
+                    try:
+                        st, body = self._get(base + "/v1/test/getcrumb")
+                        c = body.decode("utf-8", "ignore").strip()
+                        if c and "<" not in c and len(c) < 50:
+                            self.crumb = c
+                            return c
+                    except Exception:
+                        continue
+            return None
+
+    def get_json(self, url, need_crumb=False, tries=4):
+        last = None
+        for i in range(tries):
+            wait = self.pause_until - time.time()
+            if wait > 0:
+                time.sleep(wait)
+            u = url
+            if need_crumb:
+                c = self.get_crumb()
+                if c:
+                    u += ("&" if "?" in u else "?") + "crumb=" + urllib.parse.quote(c)
+            try:
+                st, body = self._get(u)
+                return json.loads(body.decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                last = e
+                if e.code == 401 and need_crumb:
+                    self.get_crumb(force=True)
+                    continue
+                if e.code == 404:
+                    try:
+                        return json.loads(e.read().decode("utf-8"))
+                    except Exception:
+                        return None
+                if e.code in (429, 500, 502, 503, 504):
+                    with self.lock:
+                        self.pause_until = max(self.pause_until, time.time() + 5 * (i + 1))
+                    continue
+                raise
+            except ssl.SSLError as e:
+                raise SSLProblem(str(e))
+            except urllib.error.URLError as e:
+                if isinstance(getattr(e, "reason", None), ssl.SSLError) or "CERTIFICATE" in str(e):
+                    raise SSLProblem(str(e))
+                last = e
+                time.sleep(2 * (i + 1))
+            except Exception as e:
+                last = e
+                time.sleep(1 + i)
+        raise RuntimeError(str(last))
+
+
+class SSLProblem(Exception):
+    pass
+
+# ---------------------------------------------------------------- helpers
+def raw(d, *keys):
+    """อ่านค่า raw ใน dict ของ Yahoo"""
+    for k in keys:
+        v = (d or {}).get(k)
+        if isinstance(v, dict):
+            v = v.get("raw")
+        if isinstance(v, (int, float)) and v == v:
+            return v
+    return None
+
+
+def sig(x, n=5):
+    if x is None:
+        return None
+    if x == 0:
+        return 0
+    from math import log10, floor
+    return round(x, max(0, n - 1 - int(floor(log10(abs(x))))))
+
+
+def read_tickers(path):
+    out = []
+    seen = set()
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = [p.strip() for p in line.split("|")]
+            sym = parts[0].upper().replace(" ", "")
+            seg = parts[1].lower() if len(parts) > 1 and parts[1] else ""
+            if seg not in SEG_KEYS:
+                seg = ""
+            if sym and sym not in seen:
+                seen.add(sym)
+                out.append((sym, seg))
+    return out
+
+
+def guess_segment(sector, industry):
+    s = (sector or "").lower()
+    ind = (industry or "").lower()
+    if "semiconductor" in ind:
+        return "semi"
+    if "bank" in ind:
+        return "bank"
+    if s == "technology":
+        return "tech"
+    if s == "financial services":
+        return "fin"
+    if s == "healthcare":
+        return "health"
+    if s == "consumer defensive":
+        return "staples"
+    if s == "consumer cyclical":
+        return "discr"
+    if s == "communication services":
+        return "comm"
+    if s == "energy":
+        return "energy"
+    if s == "industrials":
+        return "indus"
+    if s == "utilities":
+        return "util"
+    if s == "basic materials":
+        return "mat"
+    if s == "real estate":
+        return "reit"
+    return "indus" if not s else "fin" if "financ" in s else "tech"
+
+
+def load_cache(sym):
+    p = os.path.join(CACHE_DIR, sym.replace("/", "_") + ".json")
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def save_cache(sym, rec):
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    p = os.path.join(CACHE_DIR, sym.replace("/", "_") + ".json")
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(rec, f, ensure_ascii=False)
+    os.replace(tmp, p)
+
+# ---------------------------------------------------------------- fetchers
+QS_MODULES = "price,summaryDetail,defaultKeyStatistics,financialData,assetProfile"
+TS_FIELDS = ["TotalRevenue", "NetIncome", "NetIncomeCommonStockholders",
+             "FreeCashFlow", "OperatingCashFlow", "StockholdersEquity",
+             "TotalDebt", "DilutedEPS"]
+
+
+def fetch_fundamentals(yf, sym):
+    q = urllib.parse.quote(sym)
+    js = yf.get_json(f"{Q2}/v10/finance/quoteSummary/{q}?modules={QS_MODULES}"
+                     f"&corsDomain=finance.yahoo.com&formatted=false", need_crumb=True)
+    res = (((js or {}).get("quoteSummary") or {}).get("result") or [None])[0]
+    if not res:
+        err = ((js or {}).get("quoteSummary") or {}).get("error") or {}
+        raise RuntimeError(err.get("description") or "ไม่พบข้อมูล")
+    pr = res.get("price") or {}
+    sd = res.get("summaryDetail") or {}
+    ks = res.get("defaultKeyStatistics") or {}
+    fd = res.get("financialData") or {}
+    ap = res.get("assetProfile") or {}
+    f = {
+        "n": pr.get("longName") or pr.get("shortName") or sym,
+        "ex": pr.get("exchangeName") or "",
+        "cur": pr.get("currency") or sd.get("currency") or "",
+        "fcur": fd.get("financialCurrency") or "",
+        "sector": ap.get("sector") or "",
+        "industry": ap.get("industry") or "",
+        "country": ap.get("country") or "",
+        "mcap": raw(pr, "marketCap") or raw(sd, "marketCap"),
+        "pe": raw(sd, "trailingPE"),
+        "fpe": raw(sd, "forwardPE") or raw(ks, "forwardPE"),
+        "pb": raw(ks, "priceToBook"),
+        "ps": raw(sd, "priceToSalesTrailing12Months"),
+        "peg": raw(ks, "pegRatio", "trailingPegRatio"),
+        "evEbitda": raw(ks, "enterpriseToEbitda"),
+        "dy": raw(sd, "dividendYield", "trailingAnnualDividendYield"),
+        "payout": raw(sd, "payoutRatio"),
+        "roe": raw(fd, "returnOnEquity"),
+        "roa": raw(fd, "returnOnAssets"),
+        "pm": raw(fd, "profitMargins") or raw(ks, "profitMargins"),
+        "om": raw(fd, "operatingMargins"),
+        "gm": raw(fd, "grossMargins"),
+        "revG": raw(fd, "revenueGrowth"),
+        "epsG": raw(fd, "earningsGrowth"),
+        "de": raw(fd, "debtToEquity"),
+        "cr": raw(fd, "currentRatio"),
+        "fcf": raw(fd, "freeCashflow"),
+        "cash": raw(fd, "totalCash"),
+        "debt": raw(fd, "totalDebt"),
+        "rev": raw(fd, "totalRevenue"),
+        "tgt": raw(fd, "targetMeanPrice"),
+        "rec": raw(fd, "recommendationMean"),
+        "nAn": raw(fd, "numberOfAnalystOpinions"),
+        "beta": raw(sd, "beta"),
+    }
+    # งบการเงินย้อนหลังรายปี
+    now = int(time.time())
+    p1 = now - 6 * 366 * 86400
+    types = ",".join("annual" + t for t in TS_FIELDS)
+    fin = {}
+    try:
+        ts = yf.get_json(f"{Q2}/ws/fundamentals-timeseries/v1/finance/timeseries/{q}"
+                         f"?symbol={q}&type={types}&period1={p1}&period2={now}", need_crumb=True)
+        for item in (((ts or {}).get("timeseries") or {}).get("result") or []):
+            t = ((item.get("meta") or {}).get("type") or [None])[0]
+            if not t or t not in item:
+                continue
+            rows = {}
+            for v in item.get(t) or []:
+                if not v:
+                    continue
+                yr = (v.get("asOfDate") or "")[:4]
+                val = (v.get("reportedValue") or {}).get("raw")
+                if yr.isdigit() and isinstance(val, (int, float)):
+                    rows[int(yr)] = val
+            if rows:
+                fin[t.replace("annual", "")] = rows
+    except Exception:
+        pass
+    years = sorted({y for rows in fin.values() for y in rows})[-5:]
+
+    def col(name, alt=None):
+        rows = fin.get(name) or (fin.get(alt) if alt else None) or {}
+        return [sig(rows.get(y)) for y in years]
+    f["fin"] = {
+        "years": years,
+        "rev": col("TotalRevenue"),
+        "ni": col("NetIncome", "NetIncomeCommonStockholders"),
+        "fcf": col("FreeCashFlow"),
+        "ocf": col("OperatingCashFlow"),
+        "eq": col("StockholdersEquity"),
+        "debt": col("TotalDebt"),
+        "eps": col("DilutedEPS"),
+    }
+    for k, v in list(f.items()):
+        if isinstance(v, float):
+            f[k] = sig(v)
+    f["fAt"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return f
+
+
+def fetch_prices(yf, sym):
+    q = urllib.parse.quote(sym)
+    js = yf.get_json(f"{Q1}/v8/finance/chart/{q}?range=2y&interval=1d&includePrePost=false&events=div%2Csplit")
+    res = (((js or {}).get("chart") or {}).get("result") or [None])[0]
+    if not res:
+        err = ((js or {}).get("chart") or {}).get("error") or {}
+        raise RuntimeError(err.get("description") or "ไม่พบราคา")
+    ts = res.get("timestamp") or []
+    quote = ((res.get("indicators") or {}).get("quote") or [{}])[0]
+    closes = quote.get("close") or []
+    meta = res.get("meta") or {}
+    off = meta.get("gmtoffset") or 0
+    d, c = [], []
+    for t, v in zip(ts, closes):
+        if v is None:
+            continue
+        day = datetime.fromtimestamp(t + off, tz=timezone.utc).strftime("%Y%m%d")
+        if d and d[-1] == day:
+            c[-1] = sig(v, 6)
+            continue
+        d.append(day)
+        c.append(sig(v, 6))
+    d, c = d[-PRICE_DAYS_KEEP:], c[-PRICE_DAYS_KEEP:]
+    if len(c) < 30:
+        raise RuntimeError("ราคาย้อนหลังน้อยเกินไป")
+    return {"d0": int(d[0]), "dg": gaps(d), "c": [sig(v, 5) for v in c],
+            "px": sig(meta.get("regularMarketPrice") or c[-1], 6),
+            "pcur": meta.get("currency") or ""}
+
+
+def gaps(days):
+    """เก็บวันที่แบบย่อ: ระยะห่างเป็นวันระหว่างวันทำการ หนึ่งตัวอักษรต่อวัน"""
+    al = "0123456789abcdefghijklmnopqrstuvwxyz"
+    out = []
+    prev = None
+    for x in days:
+        dt = datetime.strptime(x, "%Y%m%d")
+        if prev is not None:
+            out.append(al[min(35, (dt - prev).days)])
+        prev = dt
+    return "".join(out)
+
+
+def fetch_fx(yf, currencies):
+    rates = {"USD": 1.0}
+    for cur in sorted(currencies):
+        base = cur
+        div = 1.0
+        if cur in ("GBp", "GBX"):
+            base, div = "GBP", 100.0
+        elif cur == "ZAc":
+            base, div = "ZAR", 100.0
+        elif cur == "ILA":
+            base, div = "ILS", 100.0
+        if base == "USD":
+            rates[cur] = 1.0 / div
+            continue
+        try:
+            js = yf.get_json(f"{Q1}/v8/finance/chart/{base}USD%3DX?range=5d&interval=1d")
+            res = js["chart"]["result"][0]
+            px = res["meta"].get("regularMarketPrice")
+            if not px:
+                px = [v for v in res["indicators"]["quote"][0]["close"] if v][-1]
+            rates[cur] = px / div
+        except Exception:
+            pass
+    return rates
+
+# ---------------------------------------------------------------- main
+def one(yf, sym, seg, full):
+    old = load_cache(sym) or {}
+    rec = dict(old)
+    fresh_f = False
+    fa = old.get("fAt")
+    age_ok = False
+    if fa and not full:
+        try:
+            age_ok = (datetime.now(timezone.utc).date() -
+                      datetime.strptime(fa, "%Y-%m-%d").date()).days < FUND_MAX_AGE_DAYS
+        except Exception:
+            pass
+    if not age_ok:
+        rec.update(fetch_fundamentals(yf, sym))
+        fresh_f = True
+    rec.update(fetch_prices(yf, sym))
+    rec["s"] = sym
+    rec["seg"] = seg or guess_segment(rec.get("sector"), rec.get("industry"))
+    save_cache(sym, rec)
+    return rec, fresh_f
+
+
+# ---------------------------------------------------------------- screening logic (เหมือนในหน้าเว็บ)
+DEF_RULES = {"minDrop": 15, "rsiLow": 35, "rsiTurn": 40, "minBounce": 3, "maxBounce": 15,
+             "aboveSma20": True, "trendGuard": True, "maxSlope": 5,
+             "roeOn": True, "roe": 12, "roeBank": 10, "pmOn": True, "pm": 8, "revGOn": True, "revG": 0,
+             "epsGOn": False, "epsG": 0, "deOn": True, "de": 150, "crOn": False, "cr": 1, "fcfOn": True,
+             "histOn": True, "valOn": True, "pe": 30, "pbBank": 2, "mcap": 2, "strict": False,
+             "rr": 2, "atrMult": 1}
+RULES_FILE = os.path.join(HERE, "alert_rules.json")
+STATE_FILE = os.path.join(DATA_DIR, "alerts_state.json")
+SETTINGS_FILE = os.path.join(HERE, "alert_settings.txt")
+INFO_FILE = os.path.join(DATA_DIR, "build_info.json")
+
+
+def rsi_series(c, p=14):
+    r = [None] * len(c)
+    if len(c) <= p:
+        return r
+    g = l = 0.0
+    for i in range(1, p + 1):
+        d = c[i] - c[i - 1]
+        if d > 0:
+            g += d
+        else:
+            l -= d
+    g /= p
+    l /= p
+    r[p] = 100.0 if l == 0 else 100 - 100 / (1 + g / l)
+    for i in range(p + 1, len(c)):
+        d = c[i] - c[i - 1]
+        g = (g * (p - 1) + (d if d > 0 else 0)) / p
+        l = (l * (p - 1) + (-d if d < 0 else 0)) / p
+        r[i] = 100.0 if l == 0 else 100 - 100 / (1 + g / l)
+    return r
+
+
+def sma_at(c, k, end):
+    return None if end < k else sum(c[end - k:end]) / k
+
+
+def tech(c):
+    n = len(c)
+    last = c[-1]
+    rs = rsi_series(c)
+    hi = max(c[-252:])
+    low20 = min(c[-20:])
+    s200, s200p = sma_at(c, 200, n), sma_at(c, 200, n - 63)
+    rv = [v for v in rs[-15:] if v is not None]
+    atr = sum(abs(c[i] - c[i - 1]) for i in range(max(1, n - 14), n)) / min(14, n - 1)
+    return {"last": last, "hi": hi, "atr": atr, "dd": last / hi - 1, "low20": low20,
+            "bounce": last / low20 - 1, "rsi": rs[-1], "rsi3": rs[-4] if n >= 4 else None,
+            "rsiMin": min(rv) if rv else None, "sma20": sma_at(c, 20, n),
+            "slope": (s200 / s200p - 1) if s200 and s200p else None}
+
+
+def status(t, R):
+    if t["dd"] > -R["minDrop"] / 100:
+        return "high"
+    if t["bounce"] > R["maxBounce"] / 100:
+        return "ran"
+    long_bad = R["trendGuard"] and t["slope"] is not None and t["slope"] < -R["maxSlope"] / 100
+    rsi, rsi3, rmin = t["rsi"], t["rsi3"], t["rsiMin"]
+    turned = (rmin is not None and rmin <= R["rsiLow"] and rsi is not None and rsi >= R["rsiTurn"]
+              and t["bounce"] >= R["minBounce"] / 100 and (not R["aboveSma20"] or t["last"] > (t["sma20"] or 0)))
+    near = rmin is not None and rmin <= R["rsiLow"] + 5 and rsi is not None and rsi3 is not None and rsi > rsi3 and t["bounce"] > 0
+    if (turned or near) and long_bad:
+        return "weak"
+    return "turn" if turned else "near" if near else "fall"
+
+
+def levels(t, st, R):
+    trig = max(t["sma20"] or 0, t["low20"] * (1 + R["minBounce"] / 100))
+    stop = t["low20"] - R["atrMult"] * t["atr"]
+    if st == "high":
+        return {"wait": t["hi"] * (1 - R["minDrop"] / 100)}
+    entry = trig
+    risk = entry - stop if entry - stop > 0 else (t["atr"] or entry * 0.03)
+    tp1 = entry + R["rr"] * risk
+    tp2 = t["hi"] if t["hi"] > tp1 * 1.01 else entry + (R["rr"] + 1) * risk
+    return {"entry": entry, "stop": entry - risk, "tp1": tp1, "tp2": tp2}
+
+
+def is_bank(s):
+    return s.get("seg") == "bank" or "bank" in (s.get("industry") or "").lower()
+
+
+def is_fin(s):
+    return is_bank(s) or s.get("seg") == "fin" or "financial" in (s.get("sector") or "").lower()
+
+
+def rate_of(cur, fx):
+    if not cur:
+        return None
+    if cur in ("GBp", "GBX"):
+        return fx.get("GBP") or (fx[cur] * 100 if cur in fx else None)
+    if cur == "ZAc":
+        return fx.get("ZAR")
+    if cur == "ILA":
+        return fx.get("ILS")
+    return fx.get(cur)
+
+
+def hist_ok(s):
+    f = s.get("fin") or {}
+    yrs = f.get("years") or []
+    if len(yrs) < 2:
+        return None
+    ni = [v for v in (f.get("ni") or [])[-3:] if v is not None]
+    rv = [v for v in (f.get("rev") or []) if v is not None]
+    if not ni or len(rv) < 2:
+        return None
+    k = min(3, len(rv) - 1)
+    return all(v > 0 for v in ni) and rv[-1] >= rv[-1 - k]
+
+
+def fund_pass(s, R, fx):
+    b, fi = is_bank(s), is_fin(s)
+    nl = fi or s.get("seg") in ("reit", "util")
+    res = []
+    g = s.get
+
+    def add(v, ok):
+        res.append(None if v is None else bool(ok))
+    if R["roeOn"]:
+        add(g("roe"), g("roe") is not None and g("roe") >= (R["roeBank"] if b else R["roe"]) / 100)
+    if R["pmOn"] and not b:
+        add(g("pm"), g("pm") is not None and g("pm") >= R["pm"] / 100)
+    if R["revGOn"]:
+        add(g("revG"), g("revG") is not None and g("revG") >= R["revG"] / 100)
+    if R["epsGOn"]:
+        add(g("epsG"), g("epsG") is not None and g("epsG") >= R["epsG"] / 100)
+    if R["deOn"] and not nl:
+        add(g("de"), g("de") is not None and g("de") <= R["de"])
+    if R["crOn"] and not nl:
+        add(g("cr"), g("cr") is not None and g("cr") >= R["cr"])
+    if R["fcfOn"] and not fi:
+        add(g("fcf"), g("fcf") is not None and g("fcf") > 0)
+    if R["histOn"]:
+        h = hist_ok(s)
+        res.append(h)
+    if R["valOn"]:
+        if b:
+            add(g("pb"), g("pb") is not None and g("pb") <= R["pbBank"])
+        else:
+            fpe = g("fpe") if (g("fpe") or 0) > 0 else None
+            tpe = g("pe") if (g("pe") or 0) > 0 else None
+            p = fpe if fpe is not None else tpe
+            if p is None:
+                res.append(False if ((g("pe") or 0) < 0 or (g("fpe") or 0) < 0) else None)
+            else:
+                res.append(p <= R["pe"])
+    r = rate_of(g("cur") or g("pcur"), fx)
+    mu = g("mcap") * r if g("mcap") and r else None
+    add(mu, mu is not None and mu >= R["mcap"] * 1e9)
+    app = [x for x in res if x is not None] + ([False] * sum(1 for x in res if x is None) if R["strict"] else [])
+    return len(app) > 0 and all(app)
+
+
+def load_rules():
+    R = dict(DEF_RULES)
+    try:
+        with open(RULES_FILE, encoding="utf-8") as f:
+            user = json.load(f)
+        for k, v in user.items():
+            if k not in R:
+                continue
+            if isinstance(R[k], bool):
+                if isinstance(v, bool):
+                    R[k] = v
+            elif isinstance(v, (int, float)) and not isinstance(v, bool):
+                R[k] = v
+    except Exception:
+        pass
+    return R
+
+
+def pick_up_downloaded_rules():
+    """ถ้ามี alert_rules.json ใหม่ในโฟลเดอร์ Downloads (กดปุ่มในหน้าเว็บ) ให้ย้ายเข้ามาในโฟลเดอร์แอป"""
+    dl = os.path.expanduser("~/Downloads")
+    try:
+        cands = [os.path.join(dl, f) for f in os.listdir(dl) if f.startswith("alert_rules") and f.endswith(".json")]
+    except Exception:
+        return
+    if not cands:
+        return
+    newest = max(cands, key=os.path.getmtime)
+    cur = os.path.getmtime(RULES_FILE) if os.path.exists(RULES_FILE) else 0
+    if os.path.getmtime(newest) > cur:
+        try:
+            with open(newest, encoding="utf-8") as f:
+                json.load(f)
+            shutil.copyfile(newest, RULES_FILE)
+            print("ใช้เกณฑ์ใหม่จากหน้าเว็บสำหรับการแจ้งเตือนแล้ว")
+        except Exception:
+            pass
+
+# ---------------------------------------------------------------- notifications
+def read_settings():
+    st = {"imessage": ""}
+    try:
+        with open(SETTINGS_FILE, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                st[k.strip().lower()] = v.strip()
+    except Exception:
+        pass
+    return st
+
+
+def aq(s):
+    return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+NEW_ALERTS_FILE = os.path.join(DATA_DIR, "alerts_new.txt")
+
+
+def notify(title, msg, settings):
+    print(f"[แจ้งเตือน] {title}: {msg}")
+    if os.environ.get("GITHUB_ACTIONS"):
+        # บน GitHub: เก็บไว้ให้ขั้นตอนถัดไปสร้าง Issue ซึ่งจะเด้งแจ้งเตือนในแอป GitHub บนมือถือ
+        try:
+            with open(NEW_ALERTS_FILE, "a", encoding="utf-8") as f:
+                f.write(f"{title}\t{msg}\n")
+        except Exception:
+            pass
+        return
+    if sys.platform != "darwin":
+        return
+    import subprocess
+    try:
+        subprocess.run(["osascript", "-e", f'display notification {aq(msg)} with title {aq(title)} sound name "Glass"'],
+                       timeout=15, capture_output=True)
+    except Exception:
+        pass
+    to = settings.get("imessage", "")
+    if to:
+        text = f"{title}\n{msg}"
+        scripts = [
+            f'tell application "Messages" to send {aq(text)} to participant {aq(to)} of (1st account whose service type = iMessage)',
+            f'tell application "Messages" to send {aq(text)} to buddy {aq(to)} of (1st service whose service type = iMessage)',
+        ]
+        for sc in scripts:
+            try:
+                r = subprocess.run(["osascript", "-e", sc], timeout=30, capture_output=True)
+                if r.returncode == 0:
+                    break
+            except Exception:
+                pass
+
+
+def fp(v):
+    if v is None:
+        return "-"
+    a = abs(v)
+    d = 4 if a < 1 else 2 if a < 20 else 1 if a < 1000 else 0
+    return f"{v:,.{d}f}"
+
+
+def run_alerts(stocks, fx, R, settings):
+    try:
+        with open(STATE_FILE, encoding="utf-8") as f:
+            state = json.load(f)
+    except Exception:
+        state = {"active": {}, "closed": [], "log": []}
+    active, closed, log = state.get("active", {}), state.get("closed", []), state.get("log", [])
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    today = datetime.now().date()
+    new_entries, events = [], []
+    for s in stocks:
+        c = s.get("c") or []
+        if len(c) < 30:
+            continue
+        sym, name = s["s"], s.get("n") or s["s"]
+        t = tech(c)
+        px = t["last"]
+        sg = active.get(sym)
+        if sg:
+            hit = sg.setdefault("hit", [])
+            done = None
+            if "tp1" not in hit and px >= sg["tp1"]:
+                hit.append("tp1")
+                sg["stop0"], sg["stop"] = sg["stop"], sg["entry"]
+                events.append(("ถึงเป้าหมายแรก (TP1)", f"{name} ({sym}) ราคา {fp(px)} ถึงเป้าหมายแรก {fp(sg['tp1'])} กำไร {(px/sg['entry']-1)*100:+.1f}% จากจุดเข้า {fp(sg['entry'])} แอปเลื่อนจุดตัดขาดทุนขึ้นมาที่ราคาจุดเข้าแล้ว"))
+            if px >= sg["tp2"]:
+                done = "tp2"
+                events.append(("ถึงเป้าหมายที่สอง (TP2)", f"{name} ({sym}) ราคา {fp(px)} ถึงเป้าหมายที่สอง {fp(sg['tp2'])} กำไร {(px/sg['entry']-1)*100:+.1f}%"))
+            elif px <= sg["stop"]:
+                done = "stop"
+                lab = "กลับมาที่ราคาจุดเข้า" if "tp1" in hit else "หลุดจุดตัดขาดทุน"
+                events.append((lab, f"{name} ({sym}) ราคา {fp(px)} ต่ำกว่า {fp(sg['stop'])} ({(px/sg['entry']-1)*100:+.1f}% จากจุดเข้า)"))
+            else:
+                try:
+                    if (today - datetime.strptime(sg["at"][:10], "%Y-%m-%d").date()).days > 120:
+                        done = "expired"
+                except Exception:
+                    pass
+            sg["last"] = px
+            if done:
+                sg["end"], sg["endAt"], sg["endPx"] = done, now, px
+                closed.insert(0, sg)
+                del active[sym]
+            continue
+        st = status(t, R)
+        if st == "turn" and fund_pass(s, R, fx):
+            lv = levels(t, st, R)
+            sg = {"s": sym, "n": name, "at": now, "px": px, "entry": lv["entry"], "stop": lv["stop"],
+                  "tp1": lv["tp1"], "tp2": lv["tp2"], "hit": [], "last": px, "cur": s.get("cur") or s.get("pcur") or ""}
+            active[sym] = sg
+            new_entries.append(sg)
+    first_run = not state.get("started")
+    if new_entries:
+        if len(new_entries) <= 3:
+            for sg in new_entries:
+                events.insert(0, ("ถึงจุดเข้า", f"{sg['n']} ({sg['s']}) ราคา {fp(sg['px'])} ผ่านจุดเข้า {fp(sg['entry'])} | ตัดขาดทุน {fp(sg['stop'])} | TP1 {fp(sg['tp1'])} TP2 {fp(sg['tp2'])}"))
+        else:
+            names = ", ".join(sg["s"] for sg in new_entries[:12])
+            more = f" และอีก {len(new_entries)-12} ตัว" if len(new_entries) > 12 else ""
+            events.insert(0, (f"{len(new_entries)} หุ้นถึงจุดเข้า" + (" (เริ่มติดตามครั้งแรก)" if first_run else ""),
+                              f"{names}{more} ดูราคาเข้า ตัดขาดทุน และเป้าหมายในแอป"))
+    for title, msg in events:
+        notify(title, msg, settings)
+        log.insert(0, {"at": now, "t": title, "m": msg})
+    state = {"started": state.get("started") or now, "active": active, "closed": closed[:60], "log": log[:80], "checkedAt": now}
+    with open(STATE_FILE + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False)
+    os.replace(STATE_FILE + ".tmp", STATE_FILE)
+    if not events:
+        print(f"ตรวจแจ้งเตือนแล้ว ({now}) ไม่มีหุ้นถึงจุดเข้า เป้าหมาย หรือจุดตัดขาดทุนใหม่ กำลังติดตาม {len(active)} ตัว")
+    return state
+
+# ---------------------------------------------------------------- quick price check
+def apply_quote(rec, px, day):
+    """ใส่ราคาล่าสุดเข้าไปในชุดราคาของหุ้น (วันเดียวกันแทนที่ วันใหม่ต่อท้าย)"""
+    al = "0123456789abcdefghijklmnopqrstuvwxyz"
+    last = last_date(rec)
+    if day == last:
+        rec["c"][-1] = sig(px, 5)
+    elif day > last:
+        gap = (datetime.strptime(str(day), "%Y%m%d") - datetime.strptime(str(last), "%Y%m%d")).days
+        rec["c"].append(sig(px, 5))
+        rec["dg"] = rec.get("dg", "") + al[min(35, gap)]
+        while len(rec["c"]) > PRICE_DAYS_KEEP:
+            first_gap = al.index(rec["dg"][0])
+            d0 = datetime.strptime(str(rec["d0"]), "%Y%m%d") + timedelta(days=first_gap)
+            rec["d0"] = int(d0.strftime("%Y%m%d"))
+            rec["dg"] = rec["dg"][1:]
+            rec["c"].pop(0)
+    rec["px"] = sig(px, 6)
+
+
+def quick_prices(yf, syms):
+    ok = 0
+    for i in range(0, len(syms), 40):
+        chunk = syms[i:i + 40]
+        q = ",".join(urllib.parse.quote(s) for s in chunk)
+        try:
+            js = yf.get_json(f"{Q1}/v7/finance/quote?symbols={q}"
+                             "&fields=regularMarketPrice,regularMarketTime,gmtOffSetMilliseconds,currency", need_crumb=True)
+        except Exception as e:
+            print("ดึงราคาล่าสุดไม่สำเร็จบางส่วน:", str(e)[:80])
+            continue
+        for r in ((js or {}).get("quoteResponse") or {}).get("result") or []:
+            sym, px, tm = r.get("symbol"), r.get("regularMarketPrice"), r.get("regularMarketTime")
+            if not sym or not isinstance(px, (int, float)) or not tm:
+                continue
+            rec = load_cache(sym)
+            if not rec or not rec.get("c") or "d0" not in rec:
+                continue
+            off = (r.get("gmtOffSetMilliseconds") or 0) / 1000
+            day = int(datetime.fromtimestamp(tm + off, tz=timezone.utc).strftime("%Y%m%d"))
+            apply_quote(rec, px, day)
+            save_cache(sym, rec)
+            ok += 1
+        time.sleep(0.3)
+    return ok
+
+def fetch_all(yf, todo, full):
+    ok, bad = 0, []
+    t0 = time.time()
+    with ThreadPoolExecutor(max_workers=WORKERS) as ex:
+        futs = {ex.submit(one, yf, s, g, full): s for s, g in todo}
+        for i, fu in enumerate(as_completed(futs), 1):
+            s = futs[fu]
+            try:
+                fu.result()
+                ok += 1
+            except SSLProblem:
+                ex.shutdown(cancel_futures=True)
+                raise
+            except Exception as e:
+                bad.append((s, str(e)[:80]))
+            if i % 10 == 0 or i == len(todo):
+                print(f"  {i}/{len(todo)}  สำเร็จ {ok}  ไม่สำเร็จ {len(bad)}  ({int(time.time()-t0)} วินาที)")
+            time.sleep(random.uniform(0.05, 0.2))
+    return ok, bad
+
+
+def collect(tick):
+    stocks = []
+    for s, g in tick:
+        r = load_cache(s)
+        if not r or not r.get("c"):
+            continue
+        if "d" in r:  # แคชแบบเก่า
+            r.pop("d", None)
+            if "d0" not in r:
+                continue
+        if g:
+            r["seg"] = g
+        stocks.append(r)
+    return stocks
+
+
+def write_outputs(stocks, fx, alert_state, quiet=False):
+    last_day = max((last_date(r) for r in stocks if r.get("d0")), default=None)
+    out = {
+        "source": "Yahoo Finance",
+        "builtAt": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "lastPriceDay": str(last_day) if last_day else "",
+        "fx": fx,
+        "stocks": stocks,
+    }
+    if alert_state:
+        out["signals"] = {"active": list(alert_state.get("active", {}).values()),
+                          "closed": alert_state.get("closed", [])[:30],
+                          "log": alert_state.get("log", [])[:30],
+                          "checkedAt": alert_state.get("checkedAt", "")}
+    js = json.dumps(out, ensure_ascii=False, separators=(",", ":"))
+    for name, body in (("stocks.json", js), ("data.js", "window.STOCK_DATA=" + js + ";\n")):
+        p = os.path.join(DATA_DIR, name)
+        with open(p + ".tmp", "w", encoding="utf-8") as f:
+            f.write(body)
+        os.replace(p + ".tmp", p)
+    if COPY_TO_ICLOUD:
+        icloud = os.path.expanduser("~/Library/Mobile Documents/com~apple~CloudDocs")
+        if os.path.isdir(icloud):
+            dst = os.path.join(icloud, "StockScreener")
+            try:
+                os.makedirs(dst, exist_ok=True)
+                shutil.copyfile(os.path.join(DATA_DIR, "stocks.json"), os.path.join(dst, "stocks.json"))
+                if not quiet:
+                    print("คัดลอก stocks.json ไปที่ iCloud Drive > StockScreener แล้ว (เปิดบนมือถือได้)")
+            except Exception as e:
+                if not quiet:
+                    print("คัดลอกไป iCloud Drive ไม่ได้:", e)
+    return last_day
+
+
+def main():
+    args = [a for a in sys.argv[1:]]
+    full = "--full" in args
+    alerts_mode = "--alerts" in args
+    only = [a.upper() for a in args if not a.startswith("--")]
+    os.makedirs(DATA_DIR, exist_ok=True)
+    try:
+        os.remove(NEW_ALERTS_FILE)
+    except OSError:
+        pass
+    settings = read_settings()
+    if "--test-notify" in args:
+        notify("แอปคัดหุ้น", "การแจ้งเตือนทำงานแล้ว จะเตือนเมื่อหุ้นถึงจุดเข้า เป้าหมาย หรือจุดตัดขาดทุน", settings)
+        return 0
+    if not alerts_mode:
+        pick_up_downloaded_rules()
+    tick = read_tickers(TICKERS_FILE)
+    segmap = dict(tick)
+    try:
+        with open(INFO_FILE, encoding="utf-8") as f:
+            info = json.load(f)
+    except Exception:
+        info = {}
+    yf = Yahoo()
+    try:
+        if not yf.get_crumb():
+            print("คำเตือน: ขอรหัสเข้าใช้ (crumb) จาก Yahoo ไม่ได้ จะลองดึงต่อไป แต่ข้อมูลพื้นฐานอาจว่าง")
+    except SSLProblem:
+        ssl_help()
+        return 2
+
+    quick = False
+    if alerts_mode:
+        try:
+            age_h = (datetime.now() - datetime.strptime(info.get("fullAt", ""), "%Y-%m-%d %H:%M")).total_seconds() / 3600
+        except Exception:
+            age_h = 999
+        quick = age_h < 20
+    bad = []
+    try:
+        if quick:
+            syms = [s for s, _ in tick]
+            n = quick_prices(yf, syms)
+            print(f"อัปเดตราคาล่าสุด {n} หุ้น ({datetime.now().strftime('%H:%M')})")
+        else:
+            if only:
+                todo = [(s, segmap.get(s, "")) for s in only]
+                for s, _ in todo:
+                    if s not in segmap:
+                        tick.append((s, ""))
+            else:
+                todo = tick
+            print(f"กำลังดึงข้อมูล {len(todo)} หุ้นจาก Yahoo Finance ... (ใช้เวลาประมาณ {max(1, len(todo)//40)} ถึง {max(2, len(todo)//15)} นาที)")
+            _, bad = fetch_all(yf, todo, full)
+            if not only:
+                info["fullAt"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+    except SSLProblem:
+        ssl_help()
+        return 2
+
+    stocks = collect(tick)
+    curs = {r.get("cur") or r.get("pcur") for r in stocks} | {r.get("fcur") for r in stocks}
+    curs -= {"", None}
+    if quick and info.get("fx"):
+        fx = info["fx"]
+    else:
+        fx = fetch_fx(yf, curs)
+        info["fx"] = fx
+    with open(INFO_FILE, "w", encoding="utf-8") as f:
+        json.dump(info, f)
+    alert_state = run_alerts(stocks, fx, load_rules(), settings) if stocks else None
+    last_day = write_outputs(stocks, fx, alert_state, quiet=alerts_mode)
+    if not alerts_mode:
+        print(f"\nเสร็จแล้ว: มีข้อมูล {len(stocks)} หุ้น (ราคาล่าสุดวันที่ {last_day})")
+    if bad:
+        print(f"ดึงไม่สำเร็จ {len(bad)} ตัว (ตรวจสัญลักษณ์ใน tickers.txt):")
+        for s, e in bad[:30]:
+            print(f"   {s}: {e}")
+    return 0
+
+
+def last_date(r):
+    al = "0123456789abcdefghijklmnopqrstuvwxyz"
+    dt = datetime.strptime(str(r["d0"]), "%Y%m%d")
+    dt += timedelta(days=sum(al.index(ch) for ch in r.get("dg", "")))
+    return int(dt.strftime("%Y%m%d"))
+
+
+def ssl_help():
+    print("\nเชื่อมต่อแบบปลอดภัย (SSL) ไม่ผ่าน มักเกิดกับ Python ที่ติดตั้งจาก python.org")
+    print("วิธีแก้: เปิด Finder > Applications > โฟลเดอร์ Python 3.x > ดับเบิลคลิก 'Install Certificates.command'")
+    print("แล้วลองใหม่อีกครั้ง")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

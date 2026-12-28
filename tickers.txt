@@ -1,0 +1,262 @@
+# รายชื่อหุ้นที่แอปจะดึงข้อมูล (แก้ไขได้)
+# รูปแบบ: สัญลักษณ์แบบ Yahoo Finance | กลุ่ม (ไม่ใส่กลุ่มก็ได้ แอปจะจัดกลุ่มให้เองจากข้อมูล Yahoo)
+# กลุ่มที่ใช้ได้: tech semi bank fin health staples discr comm energy indus util mat reit
+# ตัวอย่างหุ้นไทยลงท้าย .BK  ญี่ปุ่น .T  ฮ่องกง .HK  อังกฤษ .L  เยอรมนี .DE  ฝรั่งเศส .PA
+
+# --- เทคโนโลยี ซอฟต์แวร์ อินเทอร์เน็ต ฮาร์ดแวร์ ---
+AAPL | tech
+MSFT | tech
+GOOGL | tech
+META | tech
+ORCL | tech
+CRM | tech
+ADBE | tech
+NOW | tech
+INTU | tech
+IBM | tech
+CSCO | tech
+ACN | tech
+PANW | tech
+CRWD | tech
+SHOP | tech
+UBER | tech
+SAP.DE | tech
+ADYEN.AS | tech
+INFY.NS | tech
+TCS.NS | tech
+6758.T | tech
+6861.T | tech
+2317.TW | tech
+DELTA.BK | tech
+
+# --- เซมิคอนดักเตอร์ (ชิป) ---
+NVDA | semi
+AVGO | semi
+AMD | semi
+QCOM | semi
+TXN | semi
+INTC | semi
+MU | semi
+AMAT | semi
+LRCX | semi
+KLAC | semi
+ARM | semi
+TSM | semi
+ASML.AS | semi
+IFX.DE | semi
+005930.KS | semi
+000660.KS | semi
+8035.T | semi
+2454.TW | semi
+
+# --- ธนาคาร ---
+JPM | bank
+BAC | bank
+WFC | bank
+C | bank
+GS | bank
+MS | bank
+USB | bank
+PNC | bank
+HSBA.L | bank
+BARC.L | bank
+LLOY.L | bank
+BNP.PA | bank
+SAN.MC | bank
+INGA.AS | bank
+UBSG.SW | bank
+DBK.DE | bank
+8306.T | bank
+8316.T | bank
+8411.T | bank
+0939.HK | bank
+1398.HK | bank
+3988.HK | bank
+D05.SI | bank
+O39.SI | bank
+U11.SI | bank
+HDFCBANK.NS | bank
+ICICIBANK.NS | bank
+SBIN.NS | bank
+RY.TO | bank
+TD.TO | bank
+CBA.AX | bank
+NAB.AX | bank
+105560.KS | bank
+KBANK.BK | bank
+SCB.BK | bank
+BBL.BK | bank
+KTB.BK | bank
+TTB.BK | bank
+
+# --- ประกัน บัตรเครดิต และการเงินอื่น ---
+BRK-B | fin
+V | fin
+MA | fin
+AXP | fin
+BLK | fin
+SPGI | fin
+PGR | fin
+CB | fin
+ALV.DE | fin
+MUV2.DE | fin
+CS.PA | fin
+ZURN.SW | fin
+1299.HK | fin
+2318.HK | fin
+
+# --- สุขภาพ ยา โรงพยาบาล ---
+LLY | health
+JNJ | health
+UNH | health
+MRK | health
+ABBV | health
+PFE | health
+TMO | health
+ABT | health
+AMGN | health
+ISRG | health
+NOVO-B.CO | health
+ROG.SW | health
+NOVN.SW | health
+AZN.L | health
+GSK.L | health
+SAN.PA | health
+4502.T | health
+4568.T | health
+CSL.AX | health
+SUNPHARMA.NS | health
+BDMS.BK | health
+BH.BK | health
+
+# --- สินค้าจำเป็น อาหาร เครื่องดื่ม ---
+PG | staples
+KO | staples
+PEP | staples
+COST | staples
+WMT | staples
+PM | staples
+MDLZ | staples
+CL | staples
+NESN.SW | staples
+ULVR.L | staples
+OR.PA | staples
+DGE.L | staples
+ABI.BR | staples
+HINDUNILVR.NS | staples
+2914.T | staples
+CPALL.BK | staples
+CPF.BK | staples
+
+# --- สินค้าฟุ่มเฟือย ค้าปลีก รถยนต์ ---
+AMZN | discr
+TSLA | discr
+HD | discr
+MCD | discr
+NKE | discr
+SBUX | discr
+LOW | discr
+BKNG | discr
+TJX | discr
+MC.PA | discr
+RMS.PA | discr
+CFR.SW | discr
+ITX.MC | discr
+7203.T | discr
+7267.T | discr
+BMW.DE | discr
+MBG.DE | discr
+9988.HK | discr
+3690.HK | discr
+1211.HK | discr
+PDD | discr
+005380.KS | discr
+
+# --- สื่อสาร สื่อ บันเทิง ---
+NFLX | comm
+DIS | comm
+TMUS | comm
+VZ | comm
+T | comm
+0700.HK | comm
+9984.T | comm
+9432.T | comm
+7974.T | comm
+DTE.DE | comm
+BHARTIARTL.NS | comm
+ADVANC.BK | comm
+TRUE.BK | comm
+
+# --- พลังงาน น้ำมัน ---
+XOM | energy
+CVX | energy
+COP | energy
+EOG | energy
+SLB | energy
+SHEL.L | energy
+BP.L | energy
+TTE.PA | energy
+EQNR.OL | energy
+ENI.MI | energy
+RELIANCE.NS | energy
+0883.HK | energy
+0857.HK | energy
+WDS.AX | energy
+CNQ.TO | energy
+PTT.BK | energy
+PTTEP.BK | energy
+
+# --- อุตสาหกรรม ขนส่ง อากาศยาน ---
+GE | indus
+CAT | indus
+HON | indus
+UNP | indus
+RTX | indus
+LMT | indus
+DE | indus
+UPS | indus
+BA | indus
+SIE.DE | indus
+AIR.PA | indus
+SU.PA | indus
+ABBN.SW | indus
+RR.L | indus
+6501.T | indus
+8001.T | indus
+8058.T | indus
+6098.T | indus
+LT.NS | indus
+CP.TO | indus
+AOT.BK | indus
+
+# --- สาธารณูปโภค ไฟฟ้า ---
+NEE | util
+DUK | util
+SO | util
+IBE.MC | util
+ENEL.MI | util
+NG.L | util
+GULF.BK | util
+
+# --- วัสดุ เหมือง เคมี ---
+LIN | mat
+SHW | mat
+FCX | mat
+NEM | mat
+APD | mat
+AI.PA | mat
+BHP.AX | mat
+RIO.L | mat
+GLEN.L | mat
+4063.T | mat
+005490.KS | mat
+SCC.BK | mat
+
+# --- อสังหาริมทรัพย์ และกองทุนอสังหาฯ (REIT) ---
+PLD | reit
+AMT | reit
+EQIX | reit
+O | reit
+SPG | reit
+0016.HK | reit
+CPN.BK | reit

@@ -1,0 +1,75 @@
+name: อัปเดตข้อมูลหุ้นและแจ้งเตือน
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # ทุกชั่วโมง (นาทีที่ 17)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  issues: write
+
+concurrency:
+  group: stock-update
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore data from last run
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: stockdata-${{ github.run_id }}
+          restore-keys: stockdata-
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch prices and fundamentals, check alerts
+        run: python update_data.py --alerts
+
+      - name: Save data for next run
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: stockdata-${{ github.run_id }}
+
+      - name: Send alerts as GitHub issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -s data/alerts_new.txt ]; then
+            while IFS=$'\t' read -r title msg; do
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$msg" || true
+            done < data/alerts_new.txt
+          fi
+
+      - name: Build site
+        run: |
+          mkdir -p _site/data
+          cp index.html _site/
+          cp data/data.js data/stocks.json _site/data/
+          touch _site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>คัดหุ้นทั่วโลก</title>
+<meta name="claude:search" content="แอปคัดหุ้นทั่วโลกแยกตามกลุ่มอุตสาหกรรม เช่น เทคโนโลยี ชิป ธนาคาร พลังงาน ดูพื้นฐานบริษัท งบการเงินย้อนหลัง และราคาที่ลงมาแล้วเริ่มกลับตัว บอกราคาจุดเข้า ตัดขาดทุน และ take profit ปรับเกณฑ์ได้เอง เป็นรายการการ์ดหุ้นพร้อมกราฟราคาเล็ก แถบสีเขียวด้านบน และหน้ารายละเอียดต่อหุ้น คล้ายเครื่องมือ stock screener">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#07130d);--ink:light-dark(#0b0b10,#e6f2ea);--mute:light-dark(#57615b,#9cb2a5);
+--mist:light-dark(#eafaf2,#0e2218);--line:light-dark(#dde6e1,#1c3428);--card:light-dark(#ffffff,#0b1a12);
+--green:#00a862;--band:light-dark(#00a862,#00804b);--bandink:#ffffff;
+--red:light-dark(#c83a3a,#ff7a70);--amber:light-dark(#a86f00,#f2b84b);--blue:light-dark(#2f5fb8,#8fb0ff);
+--num:"Space Grotesk","IBM Plex Sans Thai",system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Thai",system-ui,-apple-system,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:72px}
+h1,h2,h3{font-family:var(--num);font-weight:600;line-height:1.1;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
+/* band */
+.band{background:var(--band);color:var(--bandink);padding:22px 0 26px}
+.band .meta{font-size:14px;opacity:.92;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.band h1{font-size:clamp(28px,5vw,46px);margin:10px 0 18px;max-width:22ch}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid rgba(255,255,255,.35)}
+.figs div{padding:12px 12px 0 0}
+.figs b{display:block;font:600 clamp(26px,4.4vw,40px)/1 var(--num)}
+.figs span{font-size:13.5px;opacity:.95}
+.demo{background:#fff;color:#0b0b10;border-radius:8px;padding:2px 10px;font-size:13.5px;font-weight:500}
+.linkbtn{background:transparent;border:1px solid rgba(255,255,255,.7);color:#fff;border-radius:999px;padding:6px 14px;min-height:36px;font-size:14px}
+
+/* controls */
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 10px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;min-height:40px;font-size:14.5px;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip small{opacity:.7;margin-left:4px}
+.row{display:flex;flex-wrap:wrap;gap:8px;padding-bottom:12px;align-items:center}
+.tabs{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.tabs button{border:0;background:var(--card);padding:8px 12px;min-height:42px;font-size:14.5px}
+.tabs button[aria-pressed=true]{background:var(--green);color:#fff}
+select,input[type=search],input[type=number]{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 10px;min-height:42px;font-size:16px}
+input[type=search]{flex:1 1 160px}
+.btn{border:1px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:10px;padding:8px 14px;min-height:42px;font-size:14.5px}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+
+/* list */
+main{padding:18px 0 10px}
+.note{color:var(--mute);font-size:14px;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.card{text-align:left;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.card:hover{border-color:var(--mute)}
+.ct{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.ct b{font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.sub{font-size:13px;color:var(--mute)}
+.badge{flex:none;font-size:12.5px;font-weight:600;border-radius:999px;padding:2px 9px;white-space:nowrap;border:1px solid currentColor}
+.st-turn{color:var(--green)}.st-near{color:var(--amber)}.st-fall{color:var(--red)}.st-weak{color:var(--red)}.st-high{color:var(--mute)}.st-ran{color:var(--blue)}
+.card svg{width:100%;height:42px;display:block}
+.kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;font-size:12.5px;color:var(--mute)}
+.kv b{display:block;font:600 15px/1.2 var(--num);color:var(--ink)}
+.score{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);width:100%}
+.meter{flex:1 1 auto;min-width:60px;height:6px;background:var(--mist);border-radius:6px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--green)}
+.plan{font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:6px}.plan b{font:600 14px var(--num);color:var(--ink)}
+.lv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:4px 0 6px}.lv div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--mute)}.lv b{display:block;font:600 20px/1.2 var(--num);color:var(--ink)}.lv .e{border-color:var(--blue)}.lv .s{border-color:var(--red)}.lv .t{border-color:var(--green)}
+.sig{border-collapse:collapse;width:100%;font-size:14px}.sig th,.sig td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}.sig th{font-weight:500;color:var(--mute);font-size:13px}.sig .name{text-align:left}.sig td.name{white-space:normal;min-width:9em}.sig td{font-family:var(--num)}.sig td.name{font-family:inherit}
+.log{list-style:none;padding:0;margin:0}.log li{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.log b{font-weight:600}.log small{color:var(--mute);display:block}
+.linkish{border:0;background:none;padding:0;color:var(--blue);text-align:left;font:inherit;text-decoration:underline;min-height:28px}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:22px;color:var(--mute)}
+.more{margin:16px auto 0;display:block}
+
+/* segment bars */
+.segs{margin:26px 0 6px}
+.segs h2{font-size:22px;margin-bottom:10px}
+.sbar{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 5.5em;gap:10px;align-items:center;padding:5px 0;font-size:14.5px;border:0;background:none;width:100%;text-align:left}
+.track{height:14px;background:var(--mist);border-radius:4px;overflow:hidden;display:flex}
+.track i{display:block;height:100%}
+.sbar span:last-child{font:500 14px var(--num);color:var(--mute);text-align:right}
+
+/* info */
+.info{background:var(--mist);margin-top:30px;padding:28px 0 34px}
+.info h2{font-size:clamp(22px,3vw,30px);margin-bottom:12px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px}
+.cols h3{font-size:18px;margin:0 0 6px}
+.cols p,.cols li{font-size:15px;margin:0 0 8px}
+.cols ul{padding-left:18px;margin:0}
+.warn{border-left:4px solid var(--amber);padding:8px 12px;background:var(--bg);border-radius:6px;font-size:14.5px;margin-top:18px}
+footer{padding:18px 0 40px;color:var(--mute);font-size:13.5px}
+
+/* sheet */
+.veil{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:none}
+.veil.on{display:block}
+.sheet{position:fixed;z-index:21;inset:0 0 0 auto;width:min(720px,100%);background:var(--bg);overflow-y:auto;display:none;box-shadow:-10px 0 40px rgba(0,0,0,.2)}
+.sheet.on{display:block}
+.sh{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 18px;display:flex;gap:10px;align-items:center;justify-content:space-between;z-index:2}
+.sh h2{font-size:20px}
+.close{border:1px solid var(--line);background:var(--card);border-radius:10px;min-width:44px;min-height:44px;font-size:20px;line-height:1}
+.sb{padding:16px 18px 40px}
+.big{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;margin-bottom:6px}
+.big b{font:600 34px/1 var(--num)}
+.chartbox svg{width:100%;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--mute);margin:4px 0 14px}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px}
+.checks{list-style:none;padding:0;margin:0 0 18px;border-top:1px solid var(--line)}
+.checks li{display:grid;grid-template-columns:1.6em minmax(0,1fr) minmax(0,auto);gap:6px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14.5px;align-items:baseline}
+.checks .v{font:500 14px var(--num);text-align:right;padding-right:2px;max-width:9em}
+.ok{color:var(--green);font-weight:700}.no{color:var(--red);font-weight:700}.na{color:var(--mute)}
+.sec{font-size:18px;margin:20px 0 8px}
+.fin{display:grid;grid-template-columns:3.2em minmax(0,1fr) 6.5em;gap:8px;align-items:center;font-size:13.5px;padding:2px 0}
+.fin .t{height:12px;background:var(--mist);border-radius:3px;overflow:hidden}
+.fin .t i{display:block;height:100%;background:var(--green)}
+.fin .t i.neg{background:var(--red)}
+.fin span:last-child{text-align:right;font-family:var(--num)}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 20px}
+.kvl{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:6px 0;font-size:14.5px}
+.kvl b{font:500 15px var(--num)}
+.why{background:var(--mist);border-radius:10px;padding:10px 12px;font-size:14.5px;margin:6px 0 14px}
+
+/* rules */
+.rg{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.rg h3{font-size:17px;margin:0 0 8px}
+.rl{display:grid;grid-template-columns:minmax(0,1fr) 6.5em;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.rl:last-child{border-bottom:0}
+.rl label{display:flex;gap:8px;align-items:flex-start}
+.rl input[type=checkbox]{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--green)}
+.rl input[type=number]{width:100%;text-align:right}
+.rl small{display:block;color:var(--mute);font-size:12.5px}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.hide{display:none!important}
+@media(max-width:640px){.bar{position:static}.row select{flex:1 1 40%}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.figs div{padding-top:10px}.kv{grid-template-columns:repeat(2,minmax(0,1fr))}.sbar{grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 4.8em;font-size:13.5px}.sheet{width:100%}}
+@media(prefers-reduced-motion:no-preference){.card{transition:border-color .15s}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <div class="meta"><span id="dsrc">กำลังโหลดข้อมูล…</span><span id="demoTag" class="demo hide">ข้อมูลตัวอย่าง บริษัทสมมติ</span></div>
+  <h1 id="head">คัดหุ้นทั่วโลก</h1>
+  <div class="figs">
+   <div><b id="fPick">–</b><span>พื้นฐานดีและราคาเริ่มกลับตัว</span></div>
+   <div><b id="fNear">–</b><span>พื้นฐานดี ใกล้จุดกลับตัว</span></div>
+   <div><b id="fFund">–</b><span>ผ่านเกณฑ์พื้นฐาน</span></div>
+   <div><b id="fAll">–</b><span>หุ้นทั้งหมดในกลุ่มนี้</span></div>
+  </div>
+ </div>
+</header>
+
+<div class="bar">
+ <div class="wrap">
+  <div class="chips" id="segChips" role="group" aria-label="กลุ่มหุ้น"></div>
+  <div class="row">
+   <div class="tabs" role="group" aria-label="มุมมอง">
+    <button id="vPick" data-v="pick">น่าสนใจ</button>
+    <button id="vWatch" data-v="watch">รอจุดเข้า</button>
+    <button id="vAll" data-v="all">ทั้งหมด</button>
+   </div>
+   <select id="reg" aria-label="ภูมิภาค"></select>
+   <select id="sort" aria-label="เรียงตาม">
+    <option value="score">เรียง: คะแนนพื้นฐาน</option>
+    <option value="dd">เรียง: ลงจากจุดสูงสุดมากสุด</option>
+    <option value="pe">เรียง: P/E ต่ำสุด</option>
+    <option value="roe">เรียง: ROE สูงสุด</option>
+    <option value="mcap">เรียง: บริษัทใหญ่สุด</option>
+   </select>
+   <input type="search" id="q" placeholder="ค้นหาชื่อหรือสัญลักษณ์" aria-label="ค้นหา">
+   <button class="btn" id="openRules">ปรับเกณฑ์</button>
+  </div>
+ </div>
+</div>
+
+<main class="wrap">
+ <p class="note" id="viewNote"></p>
+ <div class="grid" id="list"></div>
+ <button class="btn ghost more hide" id="more">แสดงเพิ่ม</button>
+
+ <section class="segs hide" id="sigSec">
+  <h2>สัญญาณที่แอปกำลังติดตาม</h2>
+  <p class="note" id="sigNote"></p>
+  <div class="scroll"><table class="sig"><thead><tr><th class="name">หุ้น</th><th>เข้าเมื่อ</th><th>จุดเข้า</th><th>ตอนนี้</th><th>ตัดขาดทุน</th><th>TP1</th><th>TP2</th></tr></thead><tbody id="sigRows"></tbody></table></div>
+  <h3 class="sec">แจ้งเตือนล่าสุด</h3>
+  <ul class="log" id="sigLog"></ul>
+ </section>
+ <section class="segs">
+  <h2 id="segTitle">แต่ละกลุ่มเป็นอย่างไร</h2>
+  <p class="note">แถบสีเขียวคือหุ้นที่พื้นฐานดีและเริ่มกลับตัว สีเหลืองคือพื้นฐานดีและใกล้จุดกลับตัว สีเทาคือพื้นฐานผ่านแต่ราคายังไม่ถึงจุด แตะชื่อกลุ่มเพื่อดูรายการ</p>
+  <div id="segBars"></div>
+ </section>
+</main>
+
+<section class="info" id="how">
+ <div class="wrap">
+  <h2>แอปนี้คัดหุ้นอย่างไร</h2>
+  <div class="cols">
+   <div>
+    <h3>1. พื้นฐานบริษัทต้องดี</h3>
+    <ul>
+     <li>ROE สูง แปลว่าใช้เงินของผู้ถือหุ้นทำกำไรได้ดี (ธนาคารใช้เกณฑ์ต่ำกว่า)</li>
+     <li>อัตรากำไรสุทธิดี ยอดขายยังโต</li>
+     <li>หนี้ไม่มากเกินไป และมีกระแสเงินสดอิสระเป็นบวก</li>
+     <li>จากงบย้อนหลัง: มีกำไรทุกปีใน 3 ปีล่าสุด และรายได้ไม่ลดลงเมื่อเทียบกับ 3 ปีก่อน</li>
+    </ul>
+   </div>
+   <div>
+    <h3>2. ราคาไม่แพงเกินไป</h3>
+    <ul>
+     <li>P/E (ใช้ P/E คาดการณ์ ถ้าไม่มีใช้ P/E ย้อนหลัง) ไม่เกินค่าที่ตั้งไว้</li>
+     <li>ธนาคารดู P/B แทน เพราะมูลค่าทางบัญชีสำคัญกว่า</li>
+     <li>บริษัทต้องใหญ่พอ ตามมูลค่าตลาดขั้นต่ำเป็นดอลลาร์</li>
+    </ul>
+   </div>
+   <div>
+    <h3>3. ราคาลงมาแล้วเริ่มกลับตัว</h3>
+    <ul>
+     <li>ราคาลงจากจุดสูงสุดใน 1 ปีอย่างน้อยตามที่ตั้งไว้</li>
+     <li>RSI (ตัววัดว่าราคาลงแรงเกินไปหรือยัง) เคยต่ำกว่าเกณฑ์ใน 15 วันที่ผ่านมา แล้วกลับขึ้นมาเหนือเส้นกลับตัว</li>
+     <li>ราคาเด้งจากจุดต่ำสุด 20 วันแล้วระดับหนึ่ง และกลับมาอยู่เหนือเส้นเฉลี่ย 20 วัน</li>
+     <li>ไม่เอาหุ้นที่แนวโน้มระยะยาว (เส้นเฉลี่ย 200 วัน) ยังดิ่งลงแรง และไม่เอาตัวที่เด้งไปไกลแล้ว</li>
+    </ul>
+   </div>
+   <div>
+    <h3>4. จุดเข้า ตัดขาดทุน และเป้าหมาย</h3>
+    <ul>
+     <li>จุดเข้า: ราคาที่ต้องปิดเหนือเส้นเฉลี่ย 20 วัน และสูงกว่าจุดต่ำสุด 20 วันตามที่ตั้งไว้</li>
+     <li>ตัดขาดทุน: ใต้จุดต่ำสุด 20 วัน เผื่อการแกว่งเฉลี่ยต่อวัน</li>
+     <li>เป้าหมายแรก (TP1): กำไร 2 เท่าของความเสี่ยง เป้าหมายที่สอง (TP2): จุดสูงสุดเดิมใน 1 ปี</li>
+     <li>หุ้นที่ยังไม่ลงมาถึงระดับที่ตั้งไว้ จะบอกราคาที่ควรรอให้ลงมาก่อน</li>
+     <li>เมื่อถึง TP1 แล้ว การแจ้งเตือนจะเลื่อนจุดตัดขาดทุนขึ้นมาที่ราคาจุดเข้า</li>
+    </ul>
+   </div>
+  </div>
+  <div class="warn">ใช้เพื่อการศึกษาและคัดกรองเบื้องต้นเท่านั้น ไม่ใช่คำแนะนำให้ซื้อหรือขาย ข้อมูลจาก Yahoo Finance อาจล่าช้าหรือคลาดเคลื่อน ควรอ่านงบและข่าวของบริษัทเองก่อนตัดสินใจทุกครั้ง</div>
+
+  <h2 style="margin-top:30px">ข้อมูลในแอป</h2>
+  <div class="cols">
+   <div>
+    <h3>สถานะตอนนี้</h3>
+    <p id="dataInfo">–</p>
+    <div class="row">
+     <label class="btn" for="file" style="display:inline-flex;align-items:center">โหลดไฟล์ข้อมูล stocks.json</label>
+     <input type="file" id="file" accept=".json,.js,application/json" class="hide">
+     <button class="btn ghost" id="useDemo">ใช้ข้อมูลตัวอย่าง</button>
+    </div>
+    <p class="note" id="fileMsg"></p>
+   </div>
+   <div>
+    <h3>อัปเดตข้อมูลบน Mac</h3>
+    <p>ดับเบิลคลิกไฟล์ <b>Start_StockScreener.command</b> ในโฟลเดอร์ StockScreener เครื่องจะดึงราคาและงบล่าสุดจาก Yahoo Finance (ประมาณ 5 ถึง 15 นาที) แล้วเปิดหน้านี้ให้เอง</p>
+    <p>เพิ่มหรือลบหุ้นได้ที่ไฟล์ <b>tickers.txt</b> บรรทัดละหนึ่งตัว</p>
+   </div>
+   <div>
+    <h3>แจ้งเตือนจุดเข้าและ take profit</h3>
+    <p>ดับเบิลคลิก <b>Enable_Alerts.command</b> แล้ว Mac จะตรวจราคาทุก 1 ชั่วโมง และเตือนเมื่อหุ้นที่ผ่านพื้นฐานถึงจุดเข้า ถึงเป้าหมายแรกหรือที่สอง หรือหลุดจุดตัดขาดทุน</p>
+    <p>อยากให้เด้งเข้า iPhone ด้วย ใส่เบอร์หรืออีเมล Apple ID ของคุณในไฟล์ <b>alert_settings.txt</b> แอปจะส่ง iMessage ถึงตัวคุณเอง Mac ต้องเปิดอยู่จึงจะเตือนได้</p>
+   </div>
+   <div>
+    <h3>เปิดบนมือถือ</h3>
+    <p>หลังอัปเดตบน Mac แอปจะคัดลอก stocks.json ไปไว้ใน iCloud Drive โฟลเดอร์ StockScreener ให้ บนมือถือกดปุ่ม "โหลดไฟล์ข้อมูล" แล้วเลือกไฟล์นั้น หน้าเว็บจะจำข้อมูลไว้ในเครื่องนี้</p>
+   </div>
+  </div>
+ </div>
+</section>
+<footer class="wrap">คัดหุ้นทั่วโลก ใช้ข้อมูลจาก Yahoo Finance เพื่อการศึกษาส่วนตัว ตัวเลขทุกตัวควรตรวจสอบกับงบของบริษัทอีกครั้ง</footer>
+
+<div class="veil" id="veil"></div>
+<aside class="sheet" id="detail" aria-modal="true" role="dialog" aria-labelledby="dTitle">
+ <div class="sh"><h2 id="dTitle">–</h2><button class="close" data-close aria-label="ปิด">×</button></div>
+ <div class="sb" id="dBody"></div>
+</aside>
+<aside class="sheet" id="rules" aria-modal="true" role="dialog" aria-labelledby="rTitle">
+ <div class="sh"><h2 id="rTitle">ปรับเกณฑ์คัดหุ้น</h2><button class="close" data-close aria-label="ปิด">×</button></div>
+ <div class="sb">
+  <div class="presets">
+   <button class="btn ghost" data-preset="balanced">แบบสมดุล</button>
+   <button class="btn ghost" data-preset="quality">เน้นคุณภาพสูง</button>
+   <button class="btn ghost" data-preset="value">เน้นราคาลงแรง</button>
+  </div>
+  <div id="rulesForm"></div>
+  <p class="note">เกณฑ์จะถูกจำไว้ในเครื่องนี้ ตัวเลขเปลี่ยนผลทันที</p>
+  <div id="alertRulesBox" class="rg hide"><h3>ใช้เกณฑ์นี้กับการแจ้งเตือน</h3><p class="note">การแจ้งเตือนบน Mac ใช้เกณฑ์มาตรฐาน กดปุ่มนี้แล้วไฟล์ alert_rules.json จะไปอยู่ในโฟลเดอร์ Downloads ครั้งหน้าที่ดับเบิลคลิก Start_StockScreener.command แอปจะนำไปใช้กับการแจ้งเตือนเอง</p><button class="btn" id="saveAlertRules">บันทึกเกณฑ์สำหรับแจ้งเตือน</button></div>
+ </div>
+</aside>
+
+<script src="data/data.js" onerror="void 0"></script>
+<script>
+{
+const SEG=[['all','ทุกกลุ่ม'],['tech','เทคโนโลยี'],['semi','ชิป'],['bank','ธนาคาร'],['fin','ประกันและการเงิน'],['health','สุขภาพและยา'],['staples','สินค้าจำเป็น'],['discr','ค้าปลีกและรถยนต์'],['comm','สื่อสารและบันเทิง'],['energy','พลังงาน'],['indus','อุตสาหกรรม'],['util','ไฟฟ้าและน้ำ'],['mat','วัสดุและเหมือง'],['reit','อสังหาฯ']];
+const SEGN=Object.fromEntries(SEG);
+const REG=[['all','ทุกภูมิภาค'],['us','สหรัฐฯ'],['eu','ยุโรป'],['jp','ญี่ปุ่น'],['cn','จีนและฮ่องกง'],['kt','เกาหลีและไต้หวัน'],['in','อินเดีย'],['th','ไทย'],['ot','สิงคโปร์ ออสเตรเลีย แคนาดา']];
+const REGN=Object.fromEntries(REG);
+const SUF={L:'eu',DE:'eu',PA:'eu',AS:'eu',SW:'eu',MC:'eu',MI:'eu',BR:'eu',CO:'eu',OL:'eu',ST:'eu',HE:'eu',VI:'eu',LS:'eu',IR:'eu',T:'jp',HK:'cn',SS:'cn',SZ:'cn',KS:'kt',KQ:'kt',TW:'kt',TWO:'kt',NS:'in',BO:'in',BK:'th',SI:'ot',AX:'ot',TO:'ot',V:'ot',NZ:'ot'};
+const ST={turn:'เริ่มกลับตัว',near:'ใกล้จุดกลับตัว',fall:'ยังลงต่อ',weak:'แนวโน้มยาวยังลง',high:'ราคายังไม่ลงมา',ran:'เด้งไปไกลแล้ว'};
+const DEF={minDrop:15,rsiLow:35,rsiTurn:40,minBounce:3,maxBounce:15,aboveSma20:true,trendGuard:true,maxSlope:5,
+ roeOn:true,roe:12,roeBank:10,pmOn:true,pm:8,revGOn:true,revG:0,epsGOn:false,epsG:0,deOn:true,de:150,crOn:false,cr:1,fcfOn:true,histOn:true,
+ valOn:true,pe:30,pbBank:2,mcap:2,strict:false,rr:2,atrMult:1};
+const PRESETS={balanced:{...DEF},
+ quality:{...DEF,roe:18,roeBank:12,pm:15,revG:5,epsGOn:true,epsG:0,de:100,pe:35,minDrop:10},
+ value:{...DEF,minDrop:25,rsiLow:30,pe:18,pbBank:1.2,maxBounce:12}};
+const RULES=[
+ ['พื้นฐานบริษัท',[
+  ['roeOn','roe','ROE ขั้นต่ำ (%)','กำไรเทียบส่วนของผู้ถือหุ้น ปีล่าสุด'],
+  [null,'roeBank','ROE ขั้นต่ำของธนาคาร (%)','ธนาคารปกติ ROE ต่ำกว่าบริษัททั่วไป'],
+  ['pmOn','pm','อัตรากำไรสุทธิขั้นต่ำ (%)','ไม่ใช้กับธนาคาร'],
+  ['revGOn','revG','ยอดขายโตอย่างน้อย (%)','เทียบไตรมาสเดียวกันปีก่อน'],
+  ['epsGOn','epsG','กำไรโตอย่างน้อย (%)','เทียบไตรมาสเดียวกันปีก่อน'],
+  ['deOn','de','หนี้ต่อทุนไม่เกิน (%)','ไม่ใช้กับธนาคาร การเงิน อสังหาฯ ไฟฟ้า'],
+  ['crOn','cr','สภาพคล่อง (Current ratio) อย่างน้อย','ไม่ใช้กับธนาคาร การเงิน อสังหาฯ ไฟฟ้า'],
+  ['fcfOn',null,'กระแสเงินสดอิสระเป็นบวก','ไม่ใช้กับธนาคารและการเงิน'],
+  ['histOn',null,'งบย้อนหลัง: กำไรทุกปีใน 3 ปี และรายได้ไม่ลดลง','จากงบการเงินรายปี']]],
+ ['ราคาไม่แพงเกินไป',[
+  ['valOn','pe','P/E ไม่เกิน','ใช้ P/E คาดการณ์ ถ้าไม่มีใช้ย้อนหลัง'],
+  [null,'pbBank','P/B ของธนาคารไม่เกิน','ธนาคารดู P/B แทน P/E'],
+  [null,'mcap','มูลค่าตลาดขั้นต่ำ (พันล้านดอลลาร์)','']]],
+ ['จุดกลับตัวของราคา',[
+  [null,'minDrop','ลงจากจุดสูงสุด 1 ปี อย่างน้อย (%)',''],
+  [null,'rsiLow','RSI เคยต่ำกว่า (ใน 15 วัน)','ต่ำกว่า 30 ถึง 35 คือลงแรงเกินไป'],
+  [null,'rsiTurn','RSI ตอนนี้กลับขึ้นมาเหนือ','สัญญาณว่าแรงขายเริ่มหมด'],
+  [null,'minBounce','เด้งจากจุดต่ำสุด 20 วัน อย่างน้อย (%)',''],
+  [null,'maxBounce','เด้งไม่เกิน (%)','มากกว่านี้ถือว่าเด้งไปไกลแล้ว'],
+  ['aboveSma20',null,'ราคากลับมาเหนือเส้นเฉลี่ย 20 วัน',''],
+  ['trendGuard','maxSlope','ตัดหุ้นที่เส้นเฉลี่ย 200 วันลดลงเกิน (%) ใน 3 เดือน','กันหุ้นที่แนวโน้มยาวพัง']]],
+ ['จุดเข้า ตัดขาดทุน และเป้าหมาย',[
+  [null,'atrMult','ตัดขาดทุนต่ำกว่าจุดต่ำสุด 20 วัน (เท่าของการแกว่งต่อวัน)','1 คือเผื่อไว้เท่ากับการแกว่งเฉลี่ย 1 วัน'],
+  [null,'rr','เป้าหมายแรก = กำไรกี่เท่าของความเสี่ยง','2 คือถ้าเสี่ยงขาดทุน 5% เป้าหมายแรกคือกำไร 10%']]],
+ ['อื่นๆ',[
+  ['strict',null,'ข้อมูลไม่ครบให้ถือว่าไม่ผ่าน','ปกติข้อที่ไม่มีข้อมูลจะถูกข้ามไป']]]];
+
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+
+let DATA=null,SRC='demo';
+let state={seg:'all',reg:'all',view:'pick',sort:'score',q:'',rules:{...DEF,...(ls.get('ss_rules_v1')||{})},shown:60};
+
+/* ---------- demo data (fictional companies) ---------- */
+function rng(seed){let s=seed>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
+function demoData(){
+ const r=rng(20261227),out=[],pat=['turn','near','fall','high','turn','ran'];
+ const today=new Date();const days=[];let d=new Date(today);
+ while(days.length<400){d.setDate(d.getDate()-1);if(d.getDay()%6)days.unshift(+(d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')))}
+ SEG.slice(1).forEach(([k,t],si)=>{
+  for(let j=0;j<6;j++){
+   const p=pat[(j+si)%6];let px=50+r()*150;const c=[];
+   for(let i=0;i<400;i++){
+    let mu=.0006;
+    if(p!=='high'){if(i>330&&i<385)mu=-.005;if(i>=385)mu=p==='turn'?.006:p==='near'?.0012:p==='ran'?.015:-.003}
+    px*=Math.exp(mu+(r()-.5)*.03);c.push(+px.toFixed(2))}
+   const bank=k==='bank',fin=bank||k==='fin',good=r()<.7;
+   const rev0=(5+r()*80)*1e9,yrs=[2021,2022,2023,2024,2025];let rv=rev0,ni=rev0*(.05+r()*.2);
+   const fr={years:yrs,rev:[],ni:[],fcf:[],ocf:[],eq:[],debt:[],eps:[]};
+   yrs.forEach(()=>{rv*=good?1+r()*.15:.92+r()*.12;ni*=good?1+r()*.2:.8+r()*.4;fr.rev.push(rv);fr.ni.push(ni);fr.fcf.push(fin?null:ni*(.6+r()*.6));fr.ocf.push(ni*1.3);fr.eq.push(rv*.6);fr.debt.push(rv*.3);fr.eps.push(ni/1e9)});
+   out.push({s:'DEMO-'+k.toUpperCase()+(j+1),n:'บริษัทตัวอย่าง '+t+' '+(j+1),seg:k,sector:'',industry:bank?'Banks':'',country:'',cur:'USD',fcur:'USD',
+    mcap:(5+r()*400)*1e9,pe:8+r()*35,fpe:7+r()*30,pb:bank?.5+r()*2:1+r()*8,dy:r()*.05,roe:good?.12+r()*.25:r()*.12,roa:.01+r()*.1,
+    pm:bank?.25:good?.09+r()*.25:r()*.1,om:.1+r()*.3,revG:good?r()*.2:-.05+r()*.08,epsG:-.1+r()*.4,de:fin?null:20+r()*200,cr:fin?null:.7+r()*2,
+    fcf:fin?null:(good?1:-.2+r())*5e9,tgt:null,rec:null,beta:.6+r(),fin:fr,d:days,c,px:c[399],fAt:''})}});
+ return {source:'ข้อมูลตัวอย่าง',builtAt:'',lastPriceDay:String(days[399]),fx:{USD:1},stocks:out,demo:true};
+}
+
+/* ---------- indicators ---------- */
+function rsiS(c,p=14){const r=new Array(c.length).fill(null);if(c.length<=p)return r;let g=0,l=0;
+ for(let i=1;i<=p;i++){const d=c[i]-c[i-1];if(d>0)g+=d;else l-=d}g/=p;l/=p;r[p]=l===0?100:100-100/(1+g/l);
+ for(let i=p+1;i<c.length;i++){const d=c[i]-c[i-1];g=(g*(p-1)+(d>0?d:0))/p;l=(l*(p-1)+(d<0?-d:0))/p;r[i]=l===0?100:100-100/(1+g/l)}return r}
+const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
+function smaAt(c,k,end){return end<k?null:avg(c.slice(end-k,end))}
+function tech(s){
+ if(s._t)return s._t;const c=s.c,n=c.length,last=c[n-1];
+ const rs=rsiS(c),win=c.slice(-252),hi=Math.max(...win);
+ const w20=c.slice(-20),low20=Math.min(...w20);
+ const s200=smaAt(c,200,n),s200p=smaAt(c,200,n-63);
+ const rv=rs.slice(-15).filter(v=>v!=null);
+ let atr=0;for(let i=Math.max(1,n-14);i<n;i++)atr+=Math.abs(c[i]-c[i-1]);atr/=Math.min(14,n-1);
+ s._t={last,hi,atr,dd:last/hi-1,low20,bounce:last/low20-1,rsi:rs[n-1],rsi3:rs[n-4],rsiMin:rv.length?Math.min(...rv):null,
+  sma20:smaAt(c,20,n),sma50:smaAt(c,50,n),sma200:s200,slope:s200&&s200p?s200/s200p-1:null,rs,lo52:Math.min(...win)};
+ return s._t}
+function status(t,R){
+ if(t.dd>-R.minDrop/100)return 'high';
+ if(t.bounce>R.maxBounce/100)return 'ran';
+ const longBad=R.trendGuard&&t.slope!=null&&t.slope<-R.maxSlope/100;
+ const turned=t.rsiMin!=null&&t.rsiMin<=R.rsiLow&&t.rsi>=R.rsiTurn&&t.bounce>=R.minBounce/100&&(!R.aboveSma20||t.last>t.sma20);
+ const near=t.rsiMin!=null&&t.rsiMin<=R.rsiLow+5&&t.rsi>t.rsi3&&t.bounce>0;
+ if((turned||near)&&longBad)return 'weak';
+ return turned?'turn':near?'near':'fall'}
+
+/* ---------- entry / stop / take profit ---------- */
+function levels(t,st,R){
+ const trig=Math.max(t.sma20||0,t.low20*(1+R.minBounce/100));
+ const stop=t.low20-R.atrMult*t.atr;
+ if(st==='high'){const wait=t.hi*(1-R.minDrop/100);return {wait,entry:null,stop:null,tp1:null,tp2:null}}
+ const entry=trig,risk=entry-stop>0?entry-stop:t.atr||entry*.03;
+ const tp1=entry+R.rr*risk,tp2=t.hi>tp1*1.01?t.hi:entry+(R.rr+1)*risk;
+ return {entry,stop:entry-risk,tp1,tp2,risk,above:t.last/entry-1}}
+/* ---------- fundamentals ---------- */
+const isBank=s=>s.seg==='bank'||/bank/i.test(s.industry||'');
+const isFin=s=>isBank(s)||s.seg==='fin'||/financial/i.test(s.sector||'');
+const noLev=s=>isFin(s)||s.seg==='reit'||s.seg==='util';
+const pct=(v,d=0)=>v==null?'–':(v*100).toFixed(d)+'%';
+const num=(v,d=1)=>v==null?'–':(+v).toFixed(d);
+const fp=v=>v==null||!isFinite(v)?'–':(+v).toLocaleString('en-US',{maximumFractionDigits:v<1?4:v<20?2:v<1000?1:0,minimumFractionDigits:v<1?2:v<20?2:v<1000?1:0});
+const chg=(a,b)=>a&&b?((b/a-1)*100>=0?'+':'')+((b/a-1)*100).toFixed(1)+'%':'';
+function peOf(s){const f=s.fpe>0?s.fpe:null,t=s.pe>0?s.pe:null;return f??t}
+function rateOf(cur){const fx=DATA.fx||{};if(!cur)return null;if(cur==='GBp'||cur==='GBX')return fx.GBP??(fx[cur]!=null?fx[cur]*100:null);if(cur==='ZAc')return fx.ZAR;if(cur==='ILA')return fx.ILS;return fx[cur]??null}
+function mcapUsd(s){const r=rateOf(s.cur||s.pcur);return s.mcap&&r?s.mcap*r:null}
+function histCheck(s){const f=s.fin;if(!f||!f.years||f.years.length<2)return null;
+ const ni=f.ni.slice(-3).filter(v=>v!=null),rv=f.rev.filter(v=>v!=null);if(!ni.length||rv.length<2)return null;
+ const k=Math.min(3,rv.length-1);return ni.every(v=>v>0)&&rv[rv.length-1]>=rv[rv.length-1-k]}
+function checks(s,R){
+ const L=[],add=(lab,val,pass)=>L.push({lab,val,pass});
+ const b=isBank(s),fi=isFin(s),nl=noLev(s);
+ if(R.roeOn){const th=b?R.roeBank:R.roe;add(`ROE อย่างน้อย ${th}%`,pct(s.roe,1),s.roe==null?null:s.roe>=th/100)}
+ if(R.pmOn&&!b)add(`อัตรากำไรสุทธิอย่างน้อย ${R.pm}%`,pct(s.pm,1),s.pm==null?null:s.pm>=R.pm/100);
+ if(R.revGOn)add(`ยอดขายโตอย่างน้อย ${R.revG}%`,pct(s.revG,1),s.revG==null?null:s.revG>=R.revG/100);
+ if(R.epsGOn)add(`กำไรโตอย่างน้อย ${R.epsG}%`,pct(s.epsG,1),s.epsG==null?null:s.epsG>=R.epsG/100);
+ if(R.deOn&&!nl)add(`หนี้ต่อทุนไม่เกิน ${R.de}%`,s.de==null?'–':num(s.de,0)+'%',s.de==null?null:s.de<=R.de);
+ if(R.crOn&&!nl)add(`สภาพคล่องอย่างน้อย ${R.cr}`,num(s.cr,2),s.cr==null?null:s.cr>=R.cr);
+ if(R.fcfOn&&!fi)add('กระแสเงินสดอิสระเป็นบวก',s.fcf==null?'–':big(s.fcf,s.fcur||s.cur),s.fcf==null?null:s.fcf>0);
+ if(R.histOn){const h=histCheck(s);add('กำไรทุกปีใน 3 ปี และรายได้ไม่ลดลง',h==null?'–':h?'ใช่':'ไม่ใช่',h)}
+ if(R.valOn){if(b)add(`P/B ไม่เกิน ${R.pbBank}`,num(s.pb,2),s.pb==null?null:s.pb<=R.pbBank);
+  else{const p=peOf(s);add(`P/E ไม่เกิน ${R.pe}`,p==null?(s.pe<0||s.fpe<0?'ขาดทุน':'–'):num(p,1),p==null?((s.pe<0||s.fpe<0)?false:null):p<=R.pe)}}
+ const mu=mcapUsd(s);add(`มูลค่าตลาดอย่างน้อย $${R.mcap} พันล้าน`,mu==null?'–':'$'+bigN(mu),mu==null?null:mu>=R.mcap*1e9);
+ return L}
+function bigN(v){const a=Math.abs(v);return a>=1e12?(v/1e12).toFixed(2)+' ล้านล้าน':a>=1e9?(v/1e9).toFixed(1)+' พันล้าน':a>=1e6?(v/1e6).toFixed(0)+' ล้าน':(+v).toFixed(0)}
+function big(v,cur){return v==null?'–':bigN(v)+' '+(cur==='GBp'?'GBP':cur||'')}
+function evalS(s,R){const L=checks(s,R);let pass=0,app=0,fail=0;
+ for(const c of L){if(c.pass==null){if(R.strict){app++;fail++}continue}app++;c.pass?pass++:fail++}
+ const t=tech(s),st=status(t,R);return {L,pass,app,fund:app>0&&fail===0,score:app?Math.round(100*pass/app):0,st,t,lv:levels(t,st,R)}}
+function regionOf(sym){const m=/\.([A-Z]+)$/.exec(sym);return m?SUF[m[1]]||'ot':'us'}
+
+/* ---------- render ---------- */
+let rows=[];
+function compute(){const R=state.rules;rows=DATA.stocks.filter(s=>s.c&&s.c.length>=30).map(s=>({s,e:evalS(s,R),reg:regionOf(s.s)}))}
+function inFilter(x,useSeg=true){return (!useSeg||state.seg==='all'||x.s.seg===state.seg)&&(state.reg==='all'||x.reg===state.reg)}
+function matchQ(x){const q=state.q.trim().toLowerCase();return !q||x.s.s.toLowerCase().includes(q)||(x.s.n||'').toLowerCase().includes(q)}
+function viewOk(x){const e=x.e;if(state.view==='pick')return e.fund&&e.st==='turn';if(state.view==='watch')return e.fund&&['near','fall','weak'].includes(e.st);return true}
+function sorter(){const k=state.sort;return(a,b)=>{
+ if(k==='dd')return a.e.t.dd-b.e.t.dd;
+ if(k==='pe')return (peOf(a.s)??1e9)-(peOf(b.s)??1e9);
+ if(k==='roe')return (b.s.roe??-9)-(a.s.roe??-9);
+ if(k==='mcap')return (mcapUsd(b.s)??0)-(mcapUsd(a.s)??0);
+ return b.e.score-a.e.score||(a.e.st==='turn'?-1:0)-(b.e.st==='turn'?-1:0)||a.e.t.dd-b.e.t.dd}}
+function spark(c){const a=c.slice(-130),mn=Math.min(...a),mx=Math.max(...a),sp=mx-mn||1;
+ const pts=a.map((v,i)=>(i*100/(a.length-1)).toFixed(1)+','+(28-(v-mn)/sp*26).toFixed(1)).join(' ');
+ return `<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>`}
+function planLine(e){const v=e.lv;if(v.entry==null)return `รอราคาลงมาที่ <b>${fp(v.wait)}</b> หรือต่ำกว่า`;
+ return `เข้า <b>${fp(v.entry)}</b> · ตัดขาดทุน <b>${fp(v.stop)}</b> · TP <b>${fp(v.tp1)}</b>`}
+function card(x){const s=x.s,e=x.e,t=e.t,p=peOf(s),b=isBank(s);
+ return `<button class="card" data-s="${esc(s.s)}">
+  <div class="ct"><b>${esc(s.n||s.s)}</b><span class="badge st-${e.st}">${ST[e.st]}</span></div>
+  <div class="sub">${esc(s.s)} · ${esc(REGN[x.reg]||'')} · ${esc(SEGN[s.seg]||s.seg)}</div>
+  <div class="st-${e.st}">${spark(s.c)}</div>
+  <div class="kv"><div>ลงจากยอด<b>${pct(t.dd)}</b></div><div>RSI<b>${num(t.rsi,0)}</b></div><div>ROE<b>${pct(s.roe)}</b></div><div>${b?'P/B':'P/E'}<b>${b?num(s.pb,2):num(p,1)}</b></div></div>
+  <div class="plan">${planLine(e)}</div>
+  <div class="score"><span>พื้นฐานผ่าน ${e.pass}/${e.app}</span><span class="meter"><i style="width:${e.score}%"></i></span></div>
+ </button>`}
+function render(){
+ const segRows=rows.filter(x=>inFilter(x));
+ const pick=segRows.filter(x=>x.e.fund&&x.e.st==='turn').length,near=segRows.filter(x=>x.e.fund&&x.e.st==='near').length,fund=segRows.filter(x=>x.e.fund).length;
+ $('fPick').textContent=pick;$('fNear').textContent=near;$('fFund').textContent=fund;$('fAll').textContent=segRows.length;
+ const where=(state.seg==='all'?'':'กลุ่ม'+SEGN[state.seg])+(state.reg==='all'?'':(state.seg==='all'?'':' ')+'ใน'+REGN[state.reg]);
+ $('head').textContent=pick?`${pick} หุ้นพื้นฐานดีที่ราคาเริ่มกลับตัว${where?' '+where:''}`:fund?`ยังไม่มีตัวที่เริ่มกลับตัว ${fund} หุ้นพื้นฐานดีกำลังรอจุดเข้า${where?' '+where:''}`:`ยังไม่มีหุ้นที่ผ่านเกณฑ์พื้นฐาน${where?' '+where:''}`;
+ // chips
+ $('segChips').innerHTML=SEG.map(([k,t])=>{const n=k==='all'?rows.filter(x=>inFilter(x,false)&&x.e.fund&&x.e.st==='turn').length:rows.filter(x=>x.s.seg===k&&inFilter(x,false)&&x.e.fund&&x.e.st==='turn').length;
+  return `<button class="chip" data-seg="${k}" aria-pressed="${state.seg===k}">${t}${n?`<small>${n}</small>`:''}</button>`}).join('');
+ for(const b of document.querySelectorAll('.tabs button'))b.setAttribute('aria-pressed',b.dataset.v===state.view);
+ const list=segRows.filter(viewOk).filter(matchQ).sort(sorter());
+ const vn={pick:'หุ้นที่ผ่านเกณฑ์พื้นฐานทุกข้อ และราคาลงมาแล้วเริ่มกลับตัว',watch:'หุ้นที่ผ่านเกณฑ์พื้นฐาน แต่ราคายังลงอยู่หรือแค่ใกล้จุดกลับตัว เก็บไว้ติดตาม',all:'หุ้นทุกตัวในกลุ่มนี้ แตะการ์ดเพื่อดูว่าผ่านหรือไม่ผ่านข้อไหน'}[state.view];
+ $('viewNote').textContent=`${vn} (${list.length} ตัว)`;
+ $('list').innerHTML=list.length?list.slice(0,state.shown).map(card).join(''):`<div class="empty">${state.view==='pick'?'ตอนนี้ยังไม่มีหุ้นที่เข้าเกณฑ์ครบในกลุ่มนี้ ลองดูแท็บ "รอจุดเข้า" หรือผ่อนเกณฑ์ที่ปุ่ม "ปรับเกณฑ์"':'ไม่พบหุ้นตามเงื่อนไขนี้'}</div>`;
+ $('more').classList.toggle('hide',list.length<=state.shown);
+ // segment bars
+ const bars=SEG.slice(1).map(([k,t])=>{const g=rows.filter(x=>x.s.seg===k&&inFilter(x,false));const n=g.length||1;
+  const a=g.filter(x=>x.e.fund&&x.e.st==='turn').length,b=g.filter(x=>x.e.fund&&x.e.st==='near').length,c=g.filter(x=>x.e.fund).length-a-b;
+  return {k,t,a,b,c,n:g.length,w:[a,b,c].map(v=>v*100/n)}}).filter(x=>x.n);
+ $('segBars').innerHTML=bars.map(x=>`<button class="sbar" data-seg="${x.k}"><span>${x.t}</span><span class="track"><i style="width:${x.w[0]}%;background:var(--green)"></i><i style="width:${x.w[1]}%;background:var(--amber)"></i><i style="width:${x.w[2]}%;background:var(--mute);opacity:.45"></i></span><span>${x.a+x.b+x.c}/${x.n}</span></button>`).join('');
+ renderSignals();save()}
+function renderSignals(){const sg=DATA.signals;const box=$('sigSec');
+ if(!sg||(!(sg.active||[]).length&&!(sg.log||[]).length)){box.classList.add('hide');return}
+ box.classList.remove('hide');const act=sg.active||[];
+ $('sigNote').textContent=`เมื่อหุ้นที่ผ่านพื้นฐานถึงจุดเข้า แอปบน Mac จะจดราคาเข้า ตัดขาดทุน และเป้าหมายไว้ แล้วเตือนเมื่อราคาถึงเป้าหมายหรือหลุดจุดตัดขาดทุน ตรวจล่าสุด ${sg.checkedAt||'–'} ตอนนี้ติดตาม ${act.length} ตัว`;
+ const byS=Object.fromEntries(DATA.stocks.map(x=>[x.s,x]));
+ $('sigRows').innerHTML=act.length?act.map(a=>{const st=byS[a.s],now=st?st.c[st.c.length-1]:a.last,g=now/a.entry-1;
+  return `<tr><td class="name"><button class="linkish" data-s="${esc(a.s)}">${esc(a.n||a.s)}</button><br><small class="sub">${esc(a.s)}${(a.hit||[]).includes('tp1')?' · ถึง TP1 แล้ว':''}</small></td><td>${esc((a.at||'').slice(0,10))}</td><td>${fp(a.entry)}</td><td style="color:${g>=0?'var(--green)':'var(--red)'}">${fp(now)} (${(g*100>=0?'+':'')+(g*100).toFixed(1)}%)</td><td>${fp(a.stop)}</td><td>${fp(a.tp1)}</td><td>${fp(a.tp2)}</td></tr>`}).join(''):'<tr><td class="name" colspan="7">ตอนนี้ยังไม่มีหุ้นที่กำลังติดตาม</td></tr>';
+ $('sigLog').innerHTML=(sg.log||[]).slice(0,10).map(l=>`<li><b>${esc(l.t)}</b> ${esc(l.m)}<small>${esc(l.at)}</small></li>`).join('')||'<li>ยังไม่มีการแจ้งเตือน</li>'}
+function fmtDay(d){d=String(d||'');return d.length===8?`${+d.slice(6)}/${+d.slice(4,6)}/${d.slice(0,4)}`:d}
+function dataInfo(){
+ const demo=!!DATA.demo;$('demoTag').classList.toggle('hide',!demo);
+ const age=DATA.lastPriceDay?Math.round((Date.now()-new Date(+DATA.lastPriceDay.slice(0,4),+DATA.lastPriceDay.slice(4,6)-1,+DATA.lastPriceDay.slice(6)))/864e5):null;
+ $('dsrc').textContent=demo?'ยังไม่มีข้อมูลจริงในเครื่องนี้ ตัวเลขด้านล่างเป็นบริษัทสมมติ':`ข้อมูล ${DATA.source||'Yahoo Finance'} · ราคาล่าสุด ${fmtDay(DATA.lastPriceDay)}${age>3?` (เก่า ${age} วัน)`:''} · ${DATA.stocks.length} หุ้น`;
+ $('dataInfo').textContent=demo?'ตอนนี้แสดงข้อมูลตัวอย่างของบริษัทสมมติ เพื่อให้เห็นว่าแอปทำงานอย่างไร โหลดไฟล์ stocks.json จาก Mac เพื่อดูหุ้นจริง':`ใช้ข้อมูลจริง ${DATA.stocks.length} หุ้น ดึงเมื่อ ${DATA.builtAt||'–'} ราคาปิดล่าสุดวันที่ ${fmtDay(DATA.lastPriceDay)} (${SRC==='file'?'จากไฟล์ที่โหลดไว้ในเครื่องนี้':location.protocol==='file:'?'จากโฟลเดอร์แอปบน Mac':'เว็บนี้อัปเดตเองทุกชั่วโมง'})`}
+
+/* ---------- detail ---------- */
+function openDetail(sym){const x=rows.find(r=>r.s.s===sym);if(!x)return;const s=x.s,e=x.e,t=e.t,b=isBank(s),cur=s.cur==='GBp'?'GBp (เพนนี)':s.cur;
+ $('dTitle').textContent=s.n||s.s;
+ const why={turn:`ราคาลงมา ${pct(-t.dd)} จากจุดสูงสุดใน 1 ปี RSI เคยลงไปถึง ${num(t.rsiMin,0)} แล้วกลับขึ้นมาที่ ${num(t.rsi,0)} และราคาเด้งจากจุดต่ำสุด 20 วันมา ${pct(t.bounce,1)}`,
+  near:`ราคาลงมา ${pct(-t.dd)} RSI เริ่มหันขึ้น (${num(t.rsi,0)}) แต่ยังไม่ผ่านเงื่อนไขกลับตัวครบทุกข้อ`,
+  fall:`ราคาลงมา ${pct(-t.dd)} และยังไม่มีสัญญาณว่าแรงขายหมด (RSI ${num(t.rsi,0)} ราคาห่างจุดต่ำสุด 20 วัน ${pct(t.bounce,1)})`,
+  weak:`ราคาเริ่มเด้ง แต่เส้นเฉลี่ย 200 วันลดลง ${pct(-t.slope,1)} ใน 3 เดือน แนวโน้มระยะยาวยังเป็นขาลง`,
+  high:`ราคาอยู่ห่างจุดสูงสุดใน 1 ปีแค่ ${pct(-t.dd,1)} ยังไม่ได้ลงมาถึงระดับที่ตั้งไว้ (${state.rules.minDrop}%)`,
+  ran:`ราคาเด้งจากจุดต่ำสุด 20 วันมาแล้ว ${pct(t.bounce,1)} เกินเกณฑ์ ${state.rules.maxBounce}%`}[e.st];
+ const f=s.fin||{},yrs=f.years||[];
+ const finRows=(lab,arr)=>{if(!arr||!arr.some(v=>v!=null))return '';const mx=Math.max(...arr.map(v=>Math.abs(v||0)))||1;
+  return `<h3 class="sec">${lab}</h3>`+yrs.map((y,i)=>{const v=arr[i];return `<div class="fin"><span>${y}</span><span class="t"><i class="${v<0?'neg':''}" style="width:${v==null?0:Math.abs(v)/mx*100}%"></i></span><span>${v==null?'–':bigN(v)}</span></div>`}).join('')};
+ const ylink=DATA.demo?'':`<p><a href="https://finance.yahoo.com/quote/${encodeURIComponent(s.s)}">เปิดหน้า ${esc(s.s)} บน Yahoo Finance</a></p>`;
+ $('dBody').innerHTML=`
+  <div class="sub">${[s.s,s.ex,REGN[x.reg],SEGN[s.seg],s.industry].filter(Boolean).map(esc).join(' · ')}</div>
+  <div class="big"><b>${num(t.last,2)}</b><span>${esc(cur||'')}</span><span class="badge st-${e.st}">${ST[e.st]}</span></div>
+  <div class="why">${why}</div>
+  <h3 class="sec" style="margin-top:6px">แผนราคา</h3>
+  ${planBlock(s,e,t)}
+  <div class="chartbox"><svg id="pc" height="230" role="img" aria-label="กราฟราคา 1 ปี"></svg><svg id="rc" height="70" role="img" aria-label="กราฟ RSI"></svg></div>
+  <div class="legend"><span><i style="background:var(--ink)"></i>ราคาปิด</span><span><i style="background:var(--blue)"></i>เฉลี่ย 50 วัน</span><span><i style="background:var(--amber)"></i>เฉลี่ย 200 วัน</span><span><i style="background:var(--green)"></i>RSI พร้อมเส้น 30 และ 70</span><span>เส้นประ: จุดเข้า ตัดขาดทุน และเป้าหมาย</span></div>
+  <h3 class="sec">เกณฑ์พื้นฐาน ผ่าน ${e.pass} จาก ${e.app} ข้อ</h3>
+  <ul class="checks">${e.L.map(c=>`<li><span class="${c.pass==null?'na':c.pass?'ok':'no'}">${c.pass==null?'–':c.pass?'✓':'✗'}</span><span>${esc(c.lab)}</span><span class="v">${esc(c.val)}</span></li>`).join('')}</ul>
+  <h3 class="sec">ตัวเลขสำคัญ</h3>
+  <div class="fgrid">${[['P/E ย้อนหลัง',num(s.pe,1)],['P/E คาดการณ์',num(s.fpe,1)],['P/B',num(s.pb,2)],['ปันผล',pct(s.dy,2)],['ROE',pct(s.roe,1)],['ROA',pct(s.roa,1)],['กำไรสุทธิ',pct(s.pm,1)],['กำไรจากดำเนินงาน',pct(s.om,1)],['ยอดขายโต',pct(s.revG,1)],['กำไรโต',pct(s.epsG,1)],['หนี้ต่อทุน',s.de==null?'–':num(s.de,0)+'%'],['สภาพคล่อง',num(s.cr,2)],['มูลค่าตลาด',mcapUsd(s)?'$'+bigN(mcapUsd(s)):'–'],['จุดสูงสุด 1 ปี',num(t.hi,2)],['จุดต่ำสุด 1 ปี',num(t.lo52,2)],['เบต้า',num(s.beta,2)]].map(([k,v])=>`<div class="kvl"><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
+  ${s.tgt?`<p class="note" style="margin-top:8px">ราคาเป้าหมายเฉลี่ยของนักวิเคราะห์ ${num(s.tgt,2)} ${esc(cur||'')} จาก ${s.nAn||'?'} ราย (เป็นความเห็นของนักวิเคราะห์ ไม่ใช่การรับประกัน)</p>`:''}
+  ${yrs.length?`<p class="note" style="margin-top:16px">งบการเงินรายปี หน่วย ${esc(s.fcur||s.cur||'')}</p>`:'<p class="note">ไม่มีงบการเงินรายปีของหุ้นตัวนี้ในข้อมูล</p>'}
+  ${finRows('รายได้',f.rev)}${finRows('กำไรสุทธิ',f.ni)}${isFin(s)?'':finRows('กระแสเงินสดอิสระ',f.fcf)}${finRows('หนี้สินที่มีดอกเบี้ย',f.debt)}
+  ${ylink}
+  <p class="note">ข้อมูลพื้นฐานดึงเมื่อ ${esc(s.fAt||'–')} ราคาถึงวันที่ ${fmtDay(s.d&&s.d[s.d.length-1])} ใช้เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</p>`;
+ show('detail');state.open=sym;requestAnimationFrame(()=>drawChart(s,t,e.lv))}
+function planBlock(s,e,t){const v=e.lv,R=state.rules;
+ if(v.entry==null)return `<div class="lv"><div class="e">รอราคาลงมาที่<b>${fp(v.wait)}</b>${chg(t.last,v.wait)} จากตอนนี้</div></div><p class="note">ราคายังไม่ลงมาถึงระดับที่ตั้งไว้ (ต่ำกว่าจุดสูงสุด 1 ปี ${R.minDrop}%) เมื่อถึงแล้วแอปจะคำนวณจุดเข้าและเป้าหมายให้</p>`;
+ const note={turn:`ราคาตอนนี้ ${fp(t.last)} ${v.above>=0?'สูงกว่าจุดเข้า '+(v.above*100).toFixed(1)+'%':'ต่ำกว่าจุดเข้า'} ถ้าซื้อที่ราคาปัจจุบัน ความเสี่ยงถึงจุดตัดขาดทุนคือ ${((1-v.stop/t.last)*100).toFixed(1)}%`,
+  near:`รอให้ราคาปิดเหนือ ${fp(v.entry)} และ RSI กลับขึ้นเหนือ ${R.rsiTurn} ก่อน จึงถือว่าเริ่มกลับตัว`,
+  fall:`รอให้ราคาปิดเหนือ ${fp(v.entry)} และ RSI กลับขึ้นเหนือ ${R.rsiTurn} ก่อน ตอนนี้ราคายังลงอยู่ จุดเข้าจะขยับลงตามราคา`,
+  weak:`ถึงราคาจะผ่านจุดเข้า แนวโน้มระยะยาวยังเป็นขาลง ควรระวังเป็นพิเศษ`,
+  ran:`ราคาเด้งไปไกลแล้ว รอให้ย่อกลับมาใกล้ ${fp(v.entry)} จะเสี่ยงน้อยกว่า`}[e.st]||'';
+ return `<div class="lv"><div class="e">จุดเข้า (ปิดเหนือ)<b>${fp(v.entry)}</b>${chg(t.last,v.entry)} จากตอนนี้</div><div class="s">ตัดขาดทุน<b>${fp(v.stop)}</b>${chg(v.entry,v.stop)} จากจุดเข้า</div><div class="t">เป้าหมายแรก<b>${fp(v.tp1)}</b>${chg(v.entry,v.tp1)}</div><div class="t">เป้าหมายที่สอง<b>${fp(v.tp2)}</b>${chg(v.entry,v.tp2)}</div></div>
+ <p class="note">${note} จุดเข้าคือราคาที่ต้องขึ้นมายืนเหนือเส้นเฉลี่ย 20 วัน และสูงกว่าจุดต่ำสุด 20 วันอย่างน้อย ${R.minBounce}% ตัดขาดทุนอยู่ใต้จุดต่ำสุด 20 วัน เป้าหมายแรกคือกำไร ${R.rr} เท่าของความเสี่ยง เป้าหมายที่สองคือจุดสูงสุดเดิมใน 1 ปี</p>`}
+function drawChart(s,t,lv){
+ const svg=$('pc'),rsv=$('rc');if(!svg)return;const W=svg.clientWidth||600,H=230,P=4,RW=42;
+ const n=s.c.length,k=Math.min(252,n),st=n-k,c=s.c.slice(st);
+ const m50=[],m200=[];for(let i=st;i<n;i++){m50.push(smaAt(s.c,50,i+1));m200.push(smaAt(s.c,200,i+1))}
+ const L=lv?[lv.entry,lv.stop,lv.tp1,lv.tp2,lv.wait].filter(v=>v!=null&&isFinite(v)):[];
+ const all=c.concat(m50.filter(v=>v),m200.filter(v=>v),L),mn=Math.min(...all),mx=Math.max(...all),sp=mx-mn||1;
+ const X=i=>P+i*(W-P-RW)/(k-1),Y=v=>P+8+(1-(v-mn)/sp)*(H-P-30);
+ const line=(a,col,w)=>{let d='';a.forEach((v,i)=>{if(v==null)return;d+=(d?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)});return d?`<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}"/>`:''};
+ const hiY=Y(t.hi),loY=Y(t.low20);
+ const ticks=[0,Math.floor(k/3),Math.floor(2*k/3),k-1].map(i=>{const d=String(s.d?.[st+i]||'');return `<text x="${Math.min(X(i),W-RW-40)}" y="${H-4}" font-size="11" fill="var(--mute)">${d?(+d.slice(6))+'/'+(+d.slice(4,6))+'/'+d.slice(2,4):''}</text>`}).join('');
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ svg.innerHTML=`<line x1="${P}" x2="${W-RW}" y1="${hiY}" y2="${hiY}" stroke="var(--mute)" stroke-dasharray="4 4"/><text x="${W-RW+4}" y="${hiY+4}" font-size="11" fill="var(--mute)">สูงสุด</text>
+ ${line(m200,'var(--amber)',1.5)}${line(m50,'var(--blue)',1.5)}${line(c,'var(--ink)',1.8)}
+ <circle cx="${X(k-1)}" cy="${Y(c[k-1])}" r="4" fill="var(--green)"/><text x="${W-RW+4}" y="${Y(c[k-1])+4}" font-size="11" fill="var(--ink)">${num(c[k-1],c[k-1]<10?2:0)}</text>
+ ${lvLines(lv,X,Y,k,W,RW)}<line x1="${X(k-20)}" x2="${X(k-1)}" y1="${loY}" y2="${loY}" stroke="var(--red)" stroke-width="1.5"/>${lv&&lv.stop!=null?'':`<text x="${Math.max(P,X(k-20)-70)}" y="${loY+4}" font-size="11" fill="var(--red)">ต่ำสุด 20 วัน</text>`}${ticks}`;
+ const rH=70,rs=t.rs.slice(st),RY=v=>4+(1-v/100)*(rH-8);
+ rsv.setAttribute('viewBox',`0 0 ${W} ${rH}`);
+ rsv.innerHTML=`<rect x="${P}" y="${RY(70)}" width="${W-P-RW}" height="${RY(30)-RY(70)}" fill="var(--mist)"/>${[30,70].map(v=>`<text x="${W-RW+4}" y="${RY(v)+4}" font-size="11" fill="var(--mute)">${v}</text>`).join('')}<line x1="${P}" x2="${W-RW}" y1="${RY(state.rules.rsiLow)}" y2="${RY(state.rules.rsiLow)}" stroke="var(--red)" stroke-dasharray="3 3"/>${rpath(rs,X,RY)}`}
+function lvLines(lv,X,Y,k,W,RW){if(!lv)return '';const x0=X(Math.max(0,k-60)),x1=W-RW;
+ return [['entry','var(--blue)','เข้า'],['stop','var(--red)','ตัด'],['tp1','var(--green)','TP1'],['tp2','var(--green)','TP2'],['wait','var(--blue)','รอ']].filter(([k2])=>lv[k2]!=null).map(([k2,col,lab])=>`<line x1="${x0}" x2="${x1}" y1="${Y(lv[k2])}" y2="${Y(lv[k2])}" stroke="${col}" stroke-width="1.2" stroke-dasharray="6 3"/><text x="${x0-2}" y="${Y(lv[k2])-3}" font-size="11" text-anchor="end" fill="${col}">${lab} ${fp(lv[k2])}</text>`).join('')}
+function rpath(rs,X,RY){let d='';rs.forEach((v,i)=>{if(v==null)return;d+=(d?'L':'M')+X(i).toFixed(1)+' '+RY(v).toFixed(1)});return d?`<path d="${d}" fill="none" stroke="var(--green)" stroke-width="1.6"/>`:''}
+
+/* ---------- rules form ---------- */
+function rulesForm(){const R=state.rules;
+ $('rulesForm').innerHTML=RULES.map(([g,items])=>`<div class="rg"><h3>${g}</h3>${items.map(([on,val,lab,hint])=>`<div class="rl"><label>${on?`<input type="checkbox" id="r_${on}" data-k="${on}" ${R[on]?'checked':''}>`:'<span style="width:22px;flex:none"></span>'}<span>${lab}${hint?`<small>${hint}</small>`:''}</span></label>${val?`<input type="number" id="r_${val}" data-k="${val}" value="${R[val]}" step="any" inputmode="decimal" aria-label="${lab}">`:'<span></span>'}</div>`).join('')}</div>`).join('')}
+function setRule(k,v){state.rules[k]=v;ls.set('ss_rules_v1',state.rules);for(const s of DATA.stocks)delete s._t;compute();render()}
+
+/* ---------- sheets ---------- */
+function show(id){$('veil').classList.add('on');$(id).classList.add('on');$(id).scrollTop=0}
+function hide(){$('veil').classList.remove('on');for(const id of['detail','rules'])$(id).classList.remove('on');state.open=null;save()}
+
+/* ---------- data loading ---------- */
+function validData(d){return d&&Array.isArray(d.stocks)&&d.stocks.length&&d.stocks.every(s=>s&&typeof s.s==='string'&&Array.isArray(s.c))}
+function expandDays(s){if(Array.isArray(s.d)||!s.d0)return;const AL='0123456789abcdefghijklmnopqrstuvwxyz',y=String(s.d0);let dt=new Date(+y.slice(0,4),+y.slice(4,6)-1,+y.slice(6));const out=[s.d0];for(const ch of s.dg||''){dt.setDate(dt.getDate()+AL.indexOf(ch));out.push(+(dt.getFullYear()+String(dt.getMonth()+1).padStart(2,'0')+String(dt.getDate()).padStart(2,'0')))}s.d=out}
+function useData(d,src){DATA=d;SRC=src;for(const s of DATA.stocks){if(!SEGN[s.seg])s.seg='indus';s.c=s.c.map(Number);expandDays(s);delete s._t}compute();dataInfo();render()}
+function loadFile(f){$('fileMsg').textContent='กำลังอ่านไฟล์…';const r=new FileReader();
+ r.onload=()=>{try{let txt=String(r.result).trim();txt=txt.replace(/^window\.STOCK_DATA\s*=\s*/,'').replace(/;\s*$/,'');const d=JSON.parse(txt);
+  if(!validData(d))throw new Error('bad');const saved=ls.set('ss_data_v1',d);useData(d,'file');
+  $('fileMsg').textContent=`โหลดแล้ว ${d.stocks.length} หุ้น`+(saved?' และจำไว้ในเครื่องนี้แล้ว':' แต่เครื่องนี้จำไว้ไม่ได้ ครั้งหน้าต้องโหลดใหม่')}
+  catch(e){$('fileMsg').textContent='ไฟล์นี้ไม่ใช่ไฟล์ข้อมูลของแอปคัดหุ้น ลองเลือก stocks.json อีกครั้ง'}};
+ r.onerror=()=>{$('fileMsg').textContent='อ่านไฟล์ไม่ได้'};r.readAsText(f)}
+
+function save(){const {rules,...rest}=state;window.claude?.hot?.snapshot?.(()=>({...rest}));ls.set('ss_view_v1',{seg:state.seg,reg:state.reg,view:state.view,sort:state.sort})}
+
+/* ---------- events ---------- */
+document.addEventListener('click',ev=>{const el=ev.target.closest('button,[data-close]');if(!el)return;
+ if(el.dataset.seg){state.seg=el.dataset.seg;state.shown=60;render();if(el.classList.contains('sbar'))window.scrollTo({top:0,behavior:'smooth'});return}
+ if(el.dataset.v){state.view=el.dataset.v;state.shown=60;render();return}
+ if(el.dataset.s){openDetail(el.dataset.s);return}
+ if(el.hasAttribute('data-close')){hide();return}
+ if(el.dataset.preset){state.rules={...PRESETS[el.dataset.preset]};ls.set('ss_rules_v1',state.rules);rulesForm();for(const s of DATA.stocks)delete s._t;compute();render();return}
+ if(el.id==='openRules'){rulesForm();$('alertRulesBox').classList.toggle('hide',location.protocol!=='file:');show('rules');return}
+ if(el.id==='saveAlertRules'){try{const blob=new Blob([JSON.stringify(state.rules,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='alert_rules.json';document.body.appendChild(a);a.click();a.remove();el.textContent='บันทึกแล้ว ดูในโฟลเดอร์ Downloads'}catch(e){el.textContent='บันทึกไม่ได้'}return}
+ if(el.id==='more'){state.shown+=60;render();return}
+ if(el.id==='useDemo'){ls.del('ss_data_v1');useData(window.STOCK_DATA&&validData(window.STOCK_DATA)?window.STOCK_DATA:demoData(),window.STOCK_DATA?'mac':'demo');$('fileMsg').textContent=window.STOCK_DATA?'กลับไปใช้ข้อมูลจากโฟลเดอร์แอป':'ลบข้อมูลที่โหลดไว้แล้ว กำลังแสดงข้อมูลตัวอย่าง';return}
+});
+$('veil').addEventListener('click',hide);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hide()});
+$('rulesForm').addEventListener('change',e=>{const el=e.target,k=el.dataset.k;if(!k)return;
+ if(el.type==='checkbox')setRule(k,el.checked);else{const v=parseFloat(el.value);if(isFinite(v))setRule(k,v)}});
+$('rulesForm').addEventListener('input',e=>{const el=e.target,k=el.dataset.k;if(k&&el.type==='number'){const v=parseFloat(el.value);if(isFinite(v))setRule(k,v)}});
+$('reg').addEventListener('change',e=>{state.reg=e.target.value;state.shown=60;render()});
+$('sort').addEventListener('change',e=>{state.sort=e.target.value;render()});
+$('q').addEventListener('input',e=>{state.q=e.target.value;state.shown=60;render()});
+$('file').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)loadFile(f);e.target.value=''});
+let rz;new ResizeObserver(()=>{clearTimeout(rz);rz=setTimeout(()=>{if(state.open){const x=rows.find(r=>r.s.s===state.open);if(x)drawChart(x.s,x.e.t,x.e.lv)}},120)}).observe(document.body);
+
+/* ---------- start ---------- */
+$('reg').innerHTML=REG.map(([k,t])=>`<option value="${k}">${t}</option>`).join('');
+function start(hot){
+ const v=ls.get('ss_view_v1')||{};Object.assign(state,{seg:v.seg||'all',reg:v.reg||'all',view:v.view||'pick',sort:v.sort||'score'},hot&&typeof hot==='object'?{seg:hot.seg??state.seg,reg:hot.reg??state.reg,view:hot.view??state.view,sort:hot.sort??state.sort,q:hot.q??''}:{});
+ if(!SEGN[state.seg])state.seg='all';if(!REGN[state.reg])state.reg='all';
+ $('reg').value=state.reg;$('sort').value=state.sort;$('q').value=state.q;
+ const saved=ls.get('ss_data_v1');const mac=window.STOCK_DATA;
+ if(validData(mac)&&(!validData(saved)||String(mac.builtAt)>=String(saved.builtAt)))useData(mac,'mac');
+ else if(validData(saved))useData(saved,'file');
+ else useData(demoData(),'demo');
+ if(hot&&hot.open)openDetail(hot.open)}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
