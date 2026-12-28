@@ -18,6 +18,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Bangkok
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4

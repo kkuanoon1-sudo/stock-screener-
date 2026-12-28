@@ -283,7 +283,7 @@ select,input[type=search]{background:var(--card);border-radius:12px}
     <option value="roe">เรียง: ROE สูงสุด</option>
     <option value="mcap">เรียง: บริษัทใหญ่สุด</option>
    </select>
-   <input type="search" id="q" placeholder="ค้นหาชื่อหรือสัญลักษณ์" aria-label="ค้นหา">
+   <input type="search" id="q" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ค้นหาชื่อหรือสัญลักษณ์" aria-label="ค้นหา">
    <button class="btn" id="openRules">ปรับเกณฑ์</button>
   </div>
  </div>
@@ -564,7 +564,8 @@ function regionOf(sym){if(/-USDT?$/.test(sym))return 'cr';const m=/\.([A-Z]+)$/.
 let rows=[];
 function compute(){const R=state.rules;rows=DATA.stocks.filter(s=>s.c&&s.c.length>=30).map(s=>({s,e:evalS(s,R),reg:regionOf(s.s)}))}
 function inFilter(x,useSeg=true){return (!useSeg||state.seg==='all'||x.s.seg===state.seg)&&(state.reg==='all'||x.reg===state.reg)}
-function matchQ(x){const q=state.q.trim().toLowerCase();return !q||x.s.s.toLowerCase().includes(q)||(x.s.n||'').toLowerCase().includes(q)}
+function matchQ(x){const q=state.q.trim().toLowerCase().replace(/\s+/g,' ');if(!q)return true;const sym=x.s.s.toLowerCase(),base=sym.replace(/\.(bk|hk|ss|sz)$/,'').replace(/-usdt?$/,''),nm=(x.s.n||'').toLowerCase(),sh=(typeof shortName==='function'?shortName(x.s.s):'').toLowerCase();
+ return sym.includes(q)||base.replace(/^0+/,'')===q.replace(/^0+/,'')||nm.includes(q)||sh.includes(q)}
 function viewOk(x){const e=x.e;if(state.view==='pick')return e.fund&&e.st==='turn';if(state.view==='watch')return e.fund&&['near','fall','weak'].includes(e.st);if(state.view==='near')return e.fund&&e.st==='near';if(state.view==='fund')return e.fund;if(state.view==='fav')return FAV.has(x.s.s);return true}
 function sorter(){const k=state.sort;return(a,b)=>{
  if(k==='dd')return a.e.t.dd-b.e.t.dd;
@@ -596,7 +597,7 @@ const RM=matchMedia('(prefers-reduced-motion: reduce)');
 function countTo(id,n){const el=$(id),from=+el.dataset.n||0;el.dataset.n=n;if(RM.matches||from===n){el.textContent=n;return}const t0=performance.now(),d=600;
  const step=t=>{const k=Math.min(1,(t-t0)/d),e=1-(1-k)**3;el.textContent=Math.round(from+(n-from)*e);if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
 const d1of=s=>{const c=s.c,n=c.length;return n>1?c[n-1]/c[n-2]-1:0};
-function renderPulse(){const base=rows.filter(x=>inFilter(x,false));if(!base.length){$('pulse').classList.add('hide');return}$('pulse').classList.remove('hide');
+function renderPulse(){const base=rows.filter(x=>inFilter(x,false));if(!base.length||state.q.trim()){$('pulse').classList.add('hide');return}$('pulse').classList.remove('hide');
  const up=base.filter(x=>d1of(x.s)>0).length;$('pulseNote').textContent=`${REGN[state.reg]} · ขึ้น ${up} ลง ${base.length-up} ตัว`;
  const segs=SEG.slice(1).map(([k])=>{const g=base.filter(x=>x.s.seg===k);if(!g.length)return null;const avg=g.reduce((a,x)=>a+d1of(x.s),0)/g.length;
   return {k,avg,n:g.length,turn:g.filter(x=>x.e.fund&&x.e.st==='turn').length}}).filter(Boolean);
@@ -615,9 +616,11 @@ function render(){
  $('segChips').innerHTML=SEG.map(([k,t])=>{const n=k==='all'?rows.filter(x=>inFilter(x,false)&&x.e.fund&&x.e.st==='turn').length:rows.filter(x=>x.s.seg===k&&inFilter(x,false)&&x.e.fund&&x.e.st==='turn').length;
   return `<button class="chip" data-seg="${k}" aria-pressed="${state.seg===k}" title="${t}">${SEGS[k]||t}${n?`<small>${n}</small>`:''}</button>`}).join('');
  for(const b of document.querySelectorAll('.tabs button,.figs .fig'))b.setAttribute('aria-pressed',b.dataset.v===state.view);
- const list=segRows.filter(viewOk).filter(matchQ).sort(sorter());
+ const searching=!!state.q.trim();
+ const list=(searching?rows.filter(x=>state.reg==='all'||x.reg===state.reg).filter(matchQ):segRows.filter(viewOk)).sort(sorter());
+ $('pulse').classList.toggle('hide',searching);
  const vn={pick:'หุ้นที่ผ่านเกณฑ์พื้นฐานทุกข้อ และราคาลงมาแล้วเริ่มกลับตัว',watch:'หุ้นที่ผ่านเกณฑ์พื้นฐาน แต่ราคายังลงอยู่หรือแค่ใกล้จุดกลับตัว เก็บไว้ติดตาม',all:'หุ้นทุกตัวในกลุ่มนี้ แตะการ์ดเพื่อดูว่าผ่านหรือไม่ผ่านข้อไหน',near:'หุ้นที่ผ่านเกณฑ์พื้นฐาน และราคาใกล้จุดกลับตัว รอให้ผ่านจุดเข้าก่อน',fund:'หุ้นที่ผ่านเกณฑ์พื้นฐานทุกข้อ ไม่ว่าราคาจะอยู่ตรงไหน',fav:'หุ้นที่คุณกดดาวเก็บไว้ จำไว้ในเครื่องนี้'}[state.view];
- $('viewNote').textContent=`${vn} (${list.length} ตัว)`;
+ $('viewNote').textContent=searching?`ผลการค้นหา "${state.q.trim()}" ในทุกกลุ่ม${state.reg==='all'?'':' ('+REGN[state.reg]+')'} (${list.length} ตัว)`:`${vn} (${list.length} ตัว)`;
  $('list').innerHTML=list.length?list.slice(0,state.shown).map((x,i)=>card(x,i)).join(''):`<div class="empty">${state.view==='pick'?'ตอนนี้ยังไม่มีหุ้นที่เข้าเกณฑ์ครบในกลุ่มนี้ ลองดูแท็บ "รอจุดเข้า" หรือผ่อนเกณฑ์ที่ปุ่ม "ปรับเกณฑ์"':'ไม่พบหุ้นตามเงื่อนไขนี้'}</div>`;
  $('more').classList.toggle('hide',list.length<=state.shown);
  // segment bars
@@ -634,11 +637,12 @@ function renderSignals(){const sg=DATA.signals;const box=$('sigSec');
  $('sigRows').innerHTML=act.length?act.map(a=>{const st=byS[a.s],now=st?st.c[st.c.length-1]:a.last,g=now/a.entry-1;
   return `<tr><td class="name"><button class="linkish" data-s="${esc(a.s)}">${esc(a.n||a.s)}</button><br><small class="sub">${esc(a.s)}${(a.hit||[]).includes('tp1')?' · ถึง TP1 แล้ว':''}</small></td><td>${esc((a.at||'').slice(0,10))}</td><td>${fp(a.entry)}</td><td style="color:${g>=0?'var(--green)':'var(--red)'}">${fp(now)} (${(g*100>=0?'+':'')+(g*100).toFixed(1)}%)</td><td>${fp(a.stop)}</td><td>${fp(a.tp1)}</td><td>${fp(a.tp2)}</td></tr>`}).join(''):'<tr><td class="name" colspan="7">ตอนนี้ยังไม่มีหุ้นที่กำลังติดตาม</td></tr>';
  $('sigLog').innerHTML=(sg.log||[]).slice(0,10).map(l=>`<li><b>${esc(l.t)}</b> ${esc(l.m)}<small>${esc(l.at)}</small></li>`).join('')||'<li>ยังไม่มีการแจ้งเตือน</li>'}
+function fmtBuilt(b){b=String(b||'');const m=/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(b);return m?`${+m[3]}/${+m[2]} ${m[4]}:${m[5]} น.`:(b||'–')}
 function fmtDay(d){d=String(d||'');return d.length===8?`${+d.slice(6)}/${+d.slice(4,6)}/${d.slice(0,4)}`:d}
 function dataInfo(){
  const demo=!!DATA.demo;$('demoTag').classList.toggle('hide',!demo);
  const age=DATA.lastPriceDay?Math.round((Date.now()-new Date(+DATA.lastPriceDay.slice(0,4),+DATA.lastPriceDay.slice(4,6)-1,+DATA.lastPriceDay.slice(6)))/864e5):null;
- $('dsrc').textContent=demo?'ยังไม่มีข้อมูลจริงในเครื่องนี้ ตัวเลขด้านล่างเป็นบริษัทสมมติ':`ข้อมูล ${DATA.source||'Yahoo Finance'} · ราคาล่าสุด ${fmtDay(DATA.lastPriceDay)}${age>3?` (เก่า ${age} วัน)`:''} · ${DATA.stocks.length} หุ้น`;
+ $('dsrc').textContent=demo?'ยังไม่มีข้อมูลจริงในเครื่องนี้ ตัวเลขด้านล่างเป็นบริษัทสมมติ':`อัปเดต ${fmtBuilt(DATA.builtAt)} · ราคาปิดล่าสุด ${fmtDay(DATA.lastPriceDay)}${age>3?` (เก่า ${age} วัน)`:''} · ${DATA.stocks.length} ตัว`;
  $('dataInfo').textContent=demo?'ตอนนี้แสดงข้อมูลตัวอย่างของบริษัทสมมติ เพื่อให้เห็นว่าแอปทำงานอย่างไร โหลดไฟล์ stocks.json จาก Mac เพื่อดูหุ้นจริง':`ใช้ข้อมูลจริง ${DATA.stocks.length} หุ้น ดึงเมื่อ ${DATA.builtAt||'–'} ราคาปิดล่าสุดวันที่ ${fmtDay(DATA.lastPriceDay)} (${SRC==='file'?'จากไฟล์ที่โหลดไว้ในเครื่องนี้':location.protocol==='file:'?'จากโฟลเดอร์แอปบน Mac':'เว็บนี้อัปเดตเองทุกชั่วโมง'})`}
 
 /* ---------- detail ---------- */
@@ -749,6 +753,7 @@ $('rulesForm').addEventListener('input',e=>{const el=e.target,k=el.dataset.k;if(
 $('reg').addEventListener('change',e=>{state.reg=e.target.value;state.shown=60;render()});
 $('sort').addEventListener('change',e=>{state.sort=e.target.value;render()});
 $('q').addEventListener('input',e=>{state.q=e.target.value;state.shown=60;render()});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur();$('viewNote').scrollIntoView({behavior:RM.matches?'auto':'smooth',block:'start'})}});
 $('file').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)loadFile(f);e.target.value=''});
 let rz;new ResizeObserver(()=>{clearTimeout(rz);rz=setTimeout(()=>{if(state.open){const x=rows.find(r=>r.s.s===state.open);if(x)drawChart(x.s,x.e.t,x.e.lv)}},120)}).observe(document.body);
 
