@@ -59,7 +59,7 @@ jobs:
       - name: Build site
         run: |
           mkdir -p _site/data
-          cp index.html _site/
+          cp index.html manifest.webmanifest *.png _site/
           cp data/data.js data/stocks.json _site/data/ || echo "no data yet"
           touch _site/.nojekyll
 
