@@ -64,8 +64,21 @@ class Yahoo:
         self.crumb = None
         self.lock = threading.Lock()
         self.pause_until = 0.0
+        # ถ้ามี curl_cffi (ใช้บน GitHub) จะเชื่อมต่อแบบเดียวกับเบราว์เซอร์ Chrome ซึ่ง Yahoo บล็อกน้อยกว่า
+        self.cs = None
+        try:
+            from curl_cffi import requests as creq
+            self.cs = creq.Session(impersonate="chrome")
+        except Exception:
+            self.cs = None
 
     def _get(self, url, timeout=25):
+        if self.cs is not None:
+            r = self.cs.get(url, timeout=timeout, allow_redirects=True)
+            if r.status_code >= 400:
+                import io
+                raise urllib.error.HTTPError(url, r.status_code, str(r.reason), None, io.BytesIO(r.content))
+            return r.status_code, r.content
         req = urllib.request.Request(url, headers={
             "User-Agent": UA, "Accept": "*/*", "Accept-Language": "en-US,en;q=0.9"})
         with self.opener.open(req, timeout=timeout) as r:
@@ -814,6 +827,12 @@ def fetch_all(yf, todo, full):
                 raise
             except Exception as e:
                 bad.append((s, str(e)[:80]))
+                if i == 1 or len(bad) <= 3:
+                    print(f"  {s}: {str(e)[:120]}", flush=True)
+            if i >= 15 and ok == 0:
+                print("15 ตัวแรกดึงไม่สำเร็จเลย หยุดก่อน (Yahoo อาจปฏิเสธการเชื่อมต่อชั่วคราว)", flush=True)
+                ex.shutdown(cancel_futures=True)
+                break
             if i % 10 == 0 or i == len(todo):
                 print(f"  {i}/{len(todo)}  สำเร็จ {ok}  ไม่สำเร็จ {len(bad)}  ({int(time.time()-t0)} วินาที)")
             time.sleep(random.uniform(0.05, 0.2))
@@ -897,7 +916,9 @@ def main():
     yf = Yahoo()
     try:
         if not yf.get_crumb():
-            print("คำเตือน: ขอรหัสเข้าใช้ (crumb) จาก Yahoo ไม่ได้ จะลองดึงต่อไป แต่ข้อมูลพื้นฐานอาจว่าง")
+            print("คำเตือน: ขอรหัสเข้าใช้ (crumb) จาก Yahoo ไม่ได้ จะลองดึงต่อไป แต่ข้อมูลพื้นฐานอาจว่าง", flush=True)
+        else:
+            print("เชื่อมต่อ Yahoo Finance ได้" + (" (แบบ Chrome)" if yf.cs is not None else ""), flush=True)
     except SSLProblem:
         ssl_help()
         return 2

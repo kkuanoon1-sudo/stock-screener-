@@ -33,8 +33,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install browser-like HTTP client
+        run: pip install --quiet curl_cffi
+
       - name: Fetch prices and fundamentals, check alerts
-        run: python update_data.py --alerts
+        run: python -u update_data.py --alerts
 
       - name: Save data for next run
         if: always()
@@ -57,7 +60,7 @@ jobs:
         run: |
           mkdir -p _site/data
           cp index.html _site/
-          cp data/data.js data/stocks.json _site/data/
+          cp data/data.js data/stocks.json _site/data/ || echo "no data yet"
           touch _site/.nojekyll
 
       - uses: actions/upload-pages-artifact@v3
