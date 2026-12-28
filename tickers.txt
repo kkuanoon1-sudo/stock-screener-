@@ -1,9 +1,10 @@
-# รายชื่อหุ้นที่แอปจะดึงข้อมูล (แก้ไขได้)
+# รายชื่อหุ้นที่แอปติดตาม: หุ้นไทย สหรัฐฯ ฮ่องกง และจีน (ตลาดที่เทรดได้ใน Webull)
 # รูปแบบ: สัญลักษณ์แบบ Yahoo Finance | กลุ่ม (ไม่ใส่กลุ่มก็ได้ แอปจะจัดกลุ่มให้เองจากข้อมูล Yahoo)
 # กลุ่มที่ใช้ได้: tech semi bank fin health staples discr comm energy indus util mat reit
-# ตัวอย่างหุ้นไทยลงท้าย .BK  ญี่ปุ่น .T  ฮ่องกง .HK  อังกฤษ .L  เยอรมนี .DE  ฝรั่งเศส .PA
+# หุ้นไทยลงท้าย .BK  ฮ่องกง .HK  จีนเซี่ยงไฮ้ .SS  จีนเซินเจิ้น .SZ  สหรัฐฯ ไม่มีต่อท้าย
+# หมายเหตุ: หุ้นจีน A-share (.SS .SZ) บางบัญชี Webull ซื้อไม่ได้ ถ้าเทรดไม่ได้ให้ลบส่วนนั้นออก
 
-# --- เทคโนโลยี ซอฟต์แวร์ อินเทอร์เน็ต ฮาร์ดแวร์ ---
+# ================= สหรัฐฯ =================
 AAPL | tech
 MSFT | tech
 GOOGL | tech
@@ -20,16 +21,7 @@ PANW | tech
 CRWD | tech
 SHOP | tech
 UBER | tech
-SAP.DE | tech
-ADYEN.AS | tech
-INFY.NS | tech
-TCS.NS | tech
-6758.T | tech
-6861.T | tech
-2317.TW | tech
-DELTA.BK | tech
-
-# --- เซมิคอนดักเตอร์ (ชิป) ---
+PLTR | tech
 NVDA | semi
 AVGO | semi
 AMD | semi
@@ -42,14 +34,7 @@ LRCX | semi
 KLAC | semi
 ARM | semi
 TSM | semi
-ASML.AS | semi
-IFX.DE | semi
-005930.KS | semi
-000660.KS | semi
-8035.T | semi
-2454.TW | semi
-
-# --- ธนาคาร ---
+ASML | semi
 JPM | bank
 BAC | bank
 WFC | bank
@@ -58,38 +43,6 @@ GS | bank
 MS | bank
 USB | bank
 PNC | bank
-HSBA.L | bank
-BARC.L | bank
-LLOY.L | bank
-BNP.PA | bank
-SAN.MC | bank
-INGA.AS | bank
-UBSG.SW | bank
-DBK.DE | bank
-8306.T | bank
-8316.T | bank
-8411.T | bank
-0939.HK | bank
-1398.HK | bank
-3988.HK | bank
-D05.SI | bank
-O39.SI | bank
-U11.SI | bank
-HDFCBANK.NS | bank
-ICICIBANK.NS | bank
-SBIN.NS | bank
-RY.TO | bank
-TD.TO | bank
-CBA.AX | bank
-NAB.AX | bank
-105560.KS | bank
-KBANK.BK | bank
-SCB.BK | bank
-BBL.BK | bank
-KTB.BK | bank
-TTB.BK | bank
-
-# --- ประกัน บัตรเครดิต และการเงินอื่น ---
 BRK-B | fin
 V | fin
 MA | fin
@@ -97,15 +50,7 @@ AXP | fin
 BLK | fin
 SPGI | fin
 PGR | fin
-CB | fin
-ALV.DE | fin
-MUV2.DE | fin
-CS.PA | fin
-ZURN.SW | fin
-1299.HK | fin
-2318.HK | fin
-
-# --- สุขภาพ ยา โรงพยาบาล ---
+PYPL | fin
 LLY | health
 JNJ | health
 UNH | health
@@ -116,20 +61,7 @@ TMO | health
 ABT | health
 AMGN | health
 ISRG | health
-NOVO-B.CO | health
-ROG.SW | health
-NOVN.SW | health
-AZN.L | health
-GSK.L | health
-SAN.PA | health
-4502.T | health
-4568.T | health
-CSL.AX | health
-SUNPHARMA.NS | health
-BDMS.BK | health
-BH.BK | health
-
-# --- สินค้าจำเป็น อาหาร เครื่องดื่ม ---
+NVO | health
 PG | staples
 KO | staples
 PEP | staples
@@ -138,17 +70,6 @@ WMT | staples
 PM | staples
 MDLZ | staples
 CL | staples
-NESN.SW | staples
-ULVR.L | staples
-OR.PA | staples
-DGE.L | staples
-ABI.BR | staples
-HINDUNILVR.NS | staples
-2914.T | staples
-CPALL.BK | staples
-CPF.BK | staples
-
-# --- สินค้าฟุ่มเฟือย ค้าปลีก รถยนต์ ---
 AMZN | discr
 TSLA | discr
 HD | discr
@@ -158,55 +79,16 @@ SBUX | discr
 LOW | discr
 BKNG | discr
 TJX | discr
-MC.PA | discr
-RMS.PA | discr
-CFR.SW | discr
-ITX.MC | discr
-7203.T | discr
-7267.T | discr
-BMW.DE | discr
-MBG.DE | discr
-9988.HK | discr
-3690.HK | discr
-1211.HK | discr
-PDD | discr
-005380.KS | discr
-
-# --- สื่อสาร สื่อ บันเทิง ---
 NFLX | comm
 DIS | comm
 TMUS | comm
 VZ | comm
 T | comm
-0700.HK | comm
-9984.T | comm
-9432.T | comm
-7974.T | comm
-DTE.DE | comm
-BHARTIARTL.NS | comm
-ADVANC.BK | comm
-TRUE.BK | comm
-
-# --- พลังงาน น้ำมัน ---
 XOM | energy
 CVX | energy
 COP | energy
 EOG | energy
 SLB | energy
-SHEL.L | energy
-BP.L | energy
-TTE.PA | energy
-EQNR.OL | energy
-ENI.MI | energy
-RELIANCE.NS | energy
-0883.HK | energy
-0857.HK | energy
-WDS.AX | energy
-CNQ.TO | energy
-PTT.BK | energy
-PTTEP.BK | energy
-
-# --- อุตสาหกรรม ขนส่ง อากาศยาน ---
 GE | indus
 CAT | indus
 HON | indus
@@ -216,47 +98,168 @@ LMT | indus
 DE | indus
 UPS | indus
 BA | indus
-SIE.DE | indus
-AIR.PA | indus
-SU.PA | indus
-ABBN.SW | indus
-RR.L | indus
-6501.T | indus
-8001.T | indus
-8058.T | indus
-6098.T | indus
-LT.NS | indus
-CP.TO | indus
-AOT.BK | indus
-
-# --- สาธารณูปโภค ไฟฟ้า ---
 NEE | util
 DUK | util
 SO | util
-IBE.MC | util
-ENEL.MI | util
-NG.L | util
-GULF.BK | util
-
-# --- วัสดุ เหมือง เคมี ---
 LIN | mat
 SHW | mat
 FCX | mat
 NEM | mat
-APD | mat
-AI.PA | mat
-BHP.AX | mat
-RIO.L | mat
-GLEN.L | mat
-4063.T | mat
-005490.KS | mat
-SCC.BK | mat
-
-# --- อสังหาริมทรัพย์ และกองทุนอสังหาฯ (REIT) ---
 PLD | reit
 AMT | reit
 EQIX | reit
 O | reit
-SPG | reit
+
+# --- หุ้นจีนที่จดทะเบียนในสหรัฐฯ (ADR) ---
+BABA | discr
+PDD | discr
+JD | discr
+BIDU | comm
+NTES | comm
+TCOM | discr
+BILI | comm
+TME | comm
+NIO | discr
+LI | discr
+XPEV | discr
+YUMC | discr
+BEKE | reit
+ZTO | indus
+
+# ================= ฮ่องกง =================
+0700.HK | comm
+9988.HK | discr
+3690.HK | discr
+1810.HK | tech
+9618.HK | discr
+1024.HK | comm
+9999.HK | comm
+9888.HK | comm
+0941.HK | comm
+0981.HK | semi
+0285.HK | tech
+2382.HK | tech
+0005.HK | bank
+0011.HK | bank
+0939.HK | bank
+1398.HK | bank
+3988.HK | bank
+1288.HK | bank
+2388.HK | bank
+1299.HK | fin
+2318.HK | fin
+2628.HK | fin
+0388.HK | fin
+0883.HK | energy
+0857.HK | energy
+0386.HK | energy
+1211.HK | discr
+2020.HK | discr
+2331.HK | discr
+1928.HK | discr
+0027.HK | discr
+0291.HK | staples
+0322.HK | staples
+2319.HK | staples
+1177.HK | health
+2269.HK | health
+1093.HK | health
 0016.HK | reit
+0001.HK | indus
+0669.HK | indus
+0002.HK | util
+0003.HK | util
+0006.HK | util
+1109.HK | reit
+0960.HK | reit
+2899.HK | mat
+
+# ================= จีน A-share =================
+600519.SS | staples
+000858.SZ | staples
+600887.SS | staples
+300750.SZ | indus
+002594.SZ | discr
+000333.SZ | discr
+000651.SZ | discr
+601888.SS | discr
+601318.SS | fin
+600030.SS | fin
+300059.SZ | fin
+600036.SS | bank
+601398.SS | bank
+601288.SS | bank
+601988.SS | bank
+601166.SS | bank
+000001.SZ | bank
+600900.SS | util
+601012.SS | indus
+600276.SS | health
+300760.SZ | health
+603259.SS | health
+601899.SS | mat
+600309.SS | mat
+600585.SS | mat
+002415.SZ | tech
+002475.SZ | tech
+688981.SS | semi
+600028.SS | energy
+601857.SS | energy
+
+# ================= ไทย =================
+KBANK.BK | bank
+SCB.BK | bank
+BBL.BK | bank
+KTB.BK | bank
+TTB.BK | bank
+TISCO.BK | bank
+KKP.BK | bank
+KTC.BK | fin
+MTC.BK | fin
+SAWAD.BK | fin
+TIDLOR.BK | fin
+BLA.BK | fin
+PTT.BK | energy
+PTTEP.BK | energy
+TOP.BK | energy
+BCP.BK | energy
+OR.BK | energy
+BANPU.BK | energy
+PTTGC.BK | mat
+IVL.BK | mat
+SCC.BK | mat
+SCGP.BK | mat
+GULF.BK | util
+GPSC.BK | util
+BGRIM.BK | util
+EGCO.BK | util
+RATCH.BK | util
+ADVANC.BK | comm
+TRUE.BK | comm
+DELTA.BK | tech
+KCE.BK | tech
+HANA.BK | tech
+CCET.BK | tech
+COM7.BK | discr
+CPALL.BK | staples
+CPF.BK | staples
+CBG.BK | staples
+OSP.BK | staples
+TU.BK | staples
+BJC.BK | staples
+CRC.BK | discr
+HMPRO.BK | discr
+GLOBAL.BK | discr
+MINT.BK | discr
+CENTEL.BK | discr
+BDMS.BK | health
+BH.BK | health
+BCH.BK | health
+AOT.BK | indus
+BTS.BK | indus
+BEM.BK | indus
+WHA.BK | reit
 CPN.BK | reit
+LH.BK | reit
+AP.BK | reit
+SPALI.BK | reit

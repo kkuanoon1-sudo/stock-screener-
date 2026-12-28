@@ -162,7 +162,7 @@ footer{padding:18px 0 40px;color:var(--mute);font-size:13.5px}
     <button id="vWatch" data-v="watch">รอจุดเข้า</button>
     <button id="vAll" data-v="all">ทั้งหมด</button>
    </div>
-   <select id="reg" aria-label="ภูมิภาค"></select>
+   <select id="reg" aria-label="ตลาด"></select>
    <select id="sort" aria-label="เรียงตาม">
     <option value="score">เรียง: คะแนนพื้นฐาน</option>
     <option value="dd">เรียง: ลงจากจุดสูงสุดมากสุด</option>
@@ -293,9 +293,9 @@ footer{padding:18px 0 40px;color:var(--mute);font-size:13.5px}
 {
 const SEG=[['all','ทุกกลุ่ม'],['tech','เทคโนโลยี'],['semi','ชิป'],['bank','ธนาคาร'],['fin','ประกันและการเงิน'],['health','สุขภาพและยา'],['staples','สินค้าจำเป็น'],['discr','ค้าปลีกและรถยนต์'],['comm','สื่อสารและบันเทิง'],['energy','พลังงาน'],['indus','อุตสาหกรรม'],['util','ไฟฟ้าและน้ำ'],['mat','วัสดุและเหมือง'],['reit','อสังหาฯ']];
 const SEGN=Object.fromEntries(SEG);
-const REG=[['all','ทุกภูมิภาค'],['us','สหรัฐฯ'],['eu','ยุโรป'],['jp','ญี่ปุ่น'],['cn','จีนและฮ่องกง'],['kt','เกาหลีและไต้หวัน'],['in','อินเดีย'],['th','ไทย'],['ot','สิงคโปร์ ออสเตรเลีย แคนาดา']];
+const REG=[['all','ทุกตลาด'],['us','สหรัฐฯ'],['th','ไทย'],['hk','ฮ่องกง'],['cn','จีน A-share'],['eu','ยุโรป'],['jp','ญี่ปุ่น'],['kt','เกาหลีและไต้หวัน'],['in','อินเดีย'],['ot','ตลาดอื่น']];
 const REGN=Object.fromEntries(REG);
-const SUF={L:'eu',DE:'eu',PA:'eu',AS:'eu',SW:'eu',MC:'eu',MI:'eu',BR:'eu',CO:'eu',OL:'eu',ST:'eu',HE:'eu',VI:'eu',LS:'eu',IR:'eu',T:'jp',HK:'cn',SS:'cn',SZ:'cn',KS:'kt',KQ:'kt',TW:'kt',TWO:'kt',NS:'in',BO:'in',BK:'th',SI:'ot',AX:'ot',TO:'ot',V:'ot',NZ:'ot'};
+const SUF={L:'eu',DE:'eu',PA:'eu',AS:'eu',SW:'eu',MC:'eu',MI:'eu',BR:'eu',CO:'eu',OL:'eu',ST:'eu',HE:'eu',VI:'eu',LS:'eu',IR:'eu',T:'jp',HK:'hk',SS:'cn',SZ:'cn',KS:'kt',KQ:'kt',TW:'kt',TWO:'kt',NS:'in',BO:'in',BK:'th',SI:'ot',AX:'ot',TO:'ot',V:'ot',NZ:'ot'};
 const ST={turn:'เริ่มกลับตัว',near:'ใกล้จุดกลับตัว',fall:'ยังลงต่อ',weak:'แนวโน้มยาวยังลง',high:'ราคายังไม่ลงมา',ran:'เด้งไปไกลแล้ว'};
 const DEF={minDrop:15,rsiLow:35,rsiTurn:40,minBounce:3,maxBounce:15,aboveSma20:true,trendGuard:true,maxSlope:5,
  roeOn:true,roe:12,roeBank:10,pmOn:true,pm:8,revGOn:true,revG:0,epsGOn:false,epsG:0,deOn:true,de:150,crOn:false,cr:1,fcfOn:true,histOn:true,
@@ -568,7 +568,8 @@ function hide(){$('veil').classList.remove('on');for(const id of['detail','rules
 /* ---------- data loading ---------- */
 function validData(d){return d&&Array.isArray(d.stocks)&&d.stocks.length&&d.stocks.every(s=>s&&typeof s.s==='string'&&Array.isArray(s.c))}
 function expandDays(s){if(Array.isArray(s.d)||!s.d0)return;const AL='0123456789abcdefghijklmnopqrstuvwxyz',y=String(s.d0);let dt=new Date(+y.slice(0,4),+y.slice(4,6)-1,+y.slice(6));const out=[s.d0];for(const ch of s.dg||''){dt.setDate(dt.getDate()+AL.indexOf(ch));out.push(+(dt.getFullYear()+String(dt.getMonth()+1).padStart(2,'0')+String(dt.getDate()).padStart(2,'0')))}s.d=out}
-function useData(d,src){DATA=d;SRC=src;for(const s of DATA.stocks){if(!SEGN[s.seg])s.seg='indus';s.c=s.c.map(Number);expandDays(s);delete s._t}compute();dataInfo();render()}
+function fillReg(){const have=new Set(DATA.stocks.map(x=>regionOf(x.s)));$('reg').innerHTML=REG.filter(([k])=>k==='all'||have.has(k)).map(([k,t])=>`<option value="${k}">${t}</option>`).join('');if(state.reg!=='all'&&!have.has(state.reg))state.reg='all';$('reg').value=state.reg}
+function useData(d,src){DATA=d;SRC=src;for(const s of DATA.stocks){if(!SEGN[s.seg])s.seg='indus';s.c=s.c.map(Number);expandDays(s);delete s._t}fillReg();compute();dataInfo();render()}
 function loadFile(f){$('fileMsg').textContent='กำลังอ่านไฟล์…';const r=new FileReader();
  r.onload=()=>{try{let txt=String(r.result).trim();txt=txt.replace(/^window\.STOCK_DATA\s*=\s*/,'').replace(/;\s*$/,'');const d=JSON.parse(txt);
   if(!validData(d))throw new Error('bad');const saved=ls.set('ss_data_v1',d);useData(d,'file');

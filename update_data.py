@@ -704,6 +704,9 @@ def run_alerts(stocks, fx, R, settings):
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     today = datetime.now().date()
     new_entries, events = [], []
+    watched = {s["s"] for s in stocks}
+    for sym in [k for k in active if k not in watched]:
+        del active[sym]  # หุ้นที่เอาออกจากรายชื่อแล้ว เลิกติดตาม
     for s in stocks:
         c = s.get("c") or []
         if len(c) < 30:
@@ -933,7 +936,11 @@ def main():
     bad = []
     try:
         if quick:
-            syms = [s for s, _ in tick]
+            missing = [(s, g) for s, g in tick if not load_cache(s)]
+            if missing:
+                print(f"มีหุ้นใหม่ในรายชื่อ {len(missing)} ตัว กำลังดึงข้อมูลเต็ม", flush=True)
+                _, bad = fetch_all(yf, missing, False)
+            syms = [s for s, _ in tick if (s, segmap.get(s, "")) not in missing]
             n = quick_prices(yf, syms)
             print(f"อัปเดตราคาล่าสุด {n} หุ้น ({datetime.now().strftime('%H:%M')})")
         else:
@@ -955,7 +962,7 @@ def main():
     stocks = collect(tick)
     curs = {r.get("cur") or r.get("pcur") for r in stocks} | {r.get("fcur") for r in stocks}
     curs -= {"", None}
-    if quick and info.get("fx"):
+    if quick and info.get("fx") and all(c in info["fx"] for c in curs):
         fx = info["fx"]
     else:
         fx = fetch_fx(yf, curs)
