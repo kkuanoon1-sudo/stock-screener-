@@ -140,7 +140,6 @@ ZTO | indus
 0285.HK | tech
 2382.HK | tech
 0005.HK | bank
-0011.HK | bank
 0939.HK | bank
 1398.HK | bank
 3988.HK | bank
