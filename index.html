@@ -199,6 +199,48 @@ select,input[type=search]{background:var(--card);border-radius:12px}
 .rg{background:var(--card);border-radius:16px}
 @media(max-width:640px){.band{padding:10px 0 2px}.hero{border-radius:18px;padding:14px 14px 12px}.band h1{margin:6px 0 10px}.figs{gap:6px}.figs>*{padding:7px 8px!important;border-radius:12px}
  .card{padding:12px;gap:7px}.av{width:36px;height:36px;border-radius:10px;font-size:10.5px}.nm b{font-size:14px}.px b{font-size:15px}.sp svg{height:38px!important}.segs{padding:12px}}
+
+/* ---- fun ---- */
+.pulse{margin:4px 0 18px}
+.ph{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}.ph h2{font-size:20px}
+.heat{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
+.ht{border:0;border-radius:14px;padding:10px;min-height:70px;text-align:left;display:flex;flex-direction:column;gap:2px;transition:transform .15s}
+.ht b{font-weight:600;font-size:14px}.ht span{font:600 17px var(--num)}.ht i{font-style:normal;font-size:11.5px;opacity:.9}
+.ht.on{outline:3px solid var(--ink);outline-offset:1px}
+.ht:active,.card:active,.mvc:active{transform:scale(.97)}
+.movers{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:12px}
+.movers h3{font-size:14px;margin:0 0 6px;color:var(--mute);font-weight:500}
+.mv{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.mv::-webkit-scrollbar{display:none}
+.mvc{flex:none;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:6px 10px;display:flex;flex-direction:column;align-items:flex-start;min-height:44px;box-shadow:var(--shadow)}
+.mvc b{font:600 13px var(--num)}.mvc span{font:600 12px var(--num)}.mvc .up{color:#059669}.mvc .dn{color:var(--red)}
+.card{cursor:pointer;transition:transform .18s,box-shadow .18s,border-color .18s}
+.card:hover{transform:translateY(-2px);box-shadow:0 10px 24px -12px rgba(15,23,42,.25)}
+.star{flex:none;border:0;background:transparent;width:36px;height:36px;margin:-6px -6px 0 0;border-radius:10px;display:grid;place-items:center;color:var(--mute)}
+.star svg,.bnav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.star.on{color:#f59e0b}.star.on svg{fill:#f59e0b}
+.star.pop svg{animation:pop .35s ease}
+@keyframes pop{50%{transform:scale(1.45) rotate(12deg)}}
+.ring{margin-left:auto;width:38px;height:38px;border-radius:50%;background:conic-gradient(var(--green) calc(var(--p)*1%),var(--mist) 0);display:grid;place-items:center}
+.ring b{width:30px;height:30px;border-radius:50%;background:var(--card);display:grid;place-items:center;font:600 10.5px var(--num)}
+.pos{display:flex;flex-direction:column;gap:5px}
+.pos .tr{position:relative;height:8px;border-radius:99px;background:linear-gradient(90deg,light-dark(#fecdd3,#4c0519),light-dark(#e2e8f0,#1e293b) 35%,light-dark(#a7f3d0,#065f46));display:block}
+.pos .fill{position:absolute;inset:0 auto 0 0;border-radius:99px;background:var(--blue);opacity:.55}
+.pos .seg1{display:none}
+.pos .mk{position:absolute;top:-3px;width:2px;height:14px;background:var(--blue);border-radius:2px}.pos .mk.t{background:var(--green)}
+.pos .dot{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--ink);border:3px solid var(--card);box-shadow:0 0 0 2px var(--ink)}
+.pos .lb{display:flex;justify-content:space-between;font:500 11px var(--num);color:var(--mute)}
+.pos .pl2{font-size:11.5px;color:var(--mute)}
+.bnav{display:none}
+@keyframes up{from{opacity:0;transform:translateY(10px)}}
+@media(prefers-reduced-motion:no-preference){.card{animation:up .4s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*35ms)}.ht{animation:up .35s both}}
+@media(max-width:640px){
+ .bnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:15;background:light-dark(rgba(255,255,255,.86),rgba(18,25,34,.86));backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:20px;padding:6px;box-shadow:0 10px 30px -10px rgba(15,23,42,.35)}
+ .bnav button{border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;color:var(--mute);min-height:48px;border-radius:14px}
+ .bnav button:active{background:var(--mist)}
+ body{padding-bottom:90px}
+ .heat{grid-template-columns:repeat(3,minmax(0,1fr))}.ht{min-height:62px;padding:8px}.ht span{font-size:15px}
+ .movers{grid-template-columns:minmax(0,1fr)}
+}
 </style>
 </head>
 <body>
@@ -223,6 +265,7 @@ select,input[type=search]{background:var(--card);border-radius:12px}
     <button id="vPick" data-v="pick">น่าสนใจ</button>
     <button id="vWatch" data-v="watch">รอจุดเข้า</button>
     <button id="vAll" data-v="all">ทั้งหมด</button>
+    <button id="vFav" data-v="fav">โปรด</button>
    </div>
    <select id="reg" aria-label="ตลาด"></select>
    <select id="sort" aria-label="เรียงตาม">
@@ -239,6 +282,11 @@ select,input[type=search]{background:var(--card);border-radius:12px}
 </div>
 
 <main class="wrap">
+ <section class="pulse" id="pulse">
+  <div class="ph"><h2>ภาพรวมวันนี้</h2><span class="sub" id="pulseNote"></span></div>
+  <div class="heat" id="heat"></div>
+  <div class="movers"><div><h3>ขึ้นแรงสุด</h3><div class="mv" id="mvUp"></div></div><div><h3>ลงแรงสุด</h3><div class="mv" id="mvDn"></div></div></div>
+ </section>
  <p class="note" id="viewNote"></p>
  <div class="grid" id="list"></div>
  <button class="btn ghost more hide" id="more">แสดงเพิ่ม</button>
@@ -329,6 +377,13 @@ select,input[type=search]{background:var(--card);border-radius:12px}
   </div>
  </div>
 </section>
+<nav class="bnav" aria-label="เมนู">
+ <button data-nav="top"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>หน้าแรก</button>
+ <button data-nav="pick"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>น่าสนใจ</button>
+ <button data-nav="fav"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>โปรด</button>
+ <button data-nav="sig"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg>สัญญาณ</button>
+ <button data-nav="rules"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>เกณฑ์</button>
+</nav>
 <footer class="wrap">คัดหุ้นทั่วโลก ใช้ข้อมูลจาก Yahoo Finance เพื่อการศึกษาส่วนตัว ตัวเลขทุกตัวควรตรวจสอบกับงบของบริษัทอีกครั้ง</footer>
 
 <div class="veil" id="veil"></div>
@@ -400,6 +455,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 
 let DATA=null,SRC='demo';
+let FAV=new Set(ls.get('ss_fav_v1')||[]);
 let state={seg:'all',reg:'all',view:'pick',sort:'score',q:'',rules:{...DEF,...(ls.get('ss_rules_v1')||{})},shown:60};
 
 /* ---------- demo data (fictional companies) ---------- */
@@ -500,7 +556,7 @@ let rows=[];
 function compute(){const R=state.rules;rows=DATA.stocks.filter(s=>s.c&&s.c.length>=30).map(s=>({s,e:evalS(s,R),reg:regionOf(s.s)}))}
 function inFilter(x,useSeg=true){return (!useSeg||state.seg==='all'||x.s.seg===state.seg)&&(state.reg==='all'||x.reg===state.reg)}
 function matchQ(x){const q=state.q.trim().toLowerCase();return !q||x.s.s.toLowerCase().includes(q)||(x.s.n||'').toLowerCase().includes(q)}
-function viewOk(x){const e=x.e;if(state.view==='pick')return e.fund&&e.st==='turn';if(state.view==='watch')return e.fund&&['near','fall','weak'].includes(e.st);if(state.view==='near')return e.fund&&e.st==='near';if(state.view==='fund')return e.fund;return true}
+function viewOk(x){const e=x.e;if(state.view==='pick')return e.fund&&e.st==='turn';if(state.view==='watch')return e.fund&&['near','fall','weak'].includes(e.st);if(state.view==='near')return e.fund&&e.st==='near';if(state.view==='fund')return e.fund;if(state.view==='fav')return FAV.has(x.s.s);return true}
 function sorter(){const k=state.sort;return(a,b)=>{
  if(k==='dd')return a.e.t.dd-b.e.t.dd;
  if(k==='pe')return (peOf(a.s)??1e9)-(peOf(b.s)??1e9);
@@ -513,20 +569,35 @@ function spark(c){const a=c.slice(-130),mn=Math.min(...a),mx=Math.max(...a),sp=m
 function planLine(e){const v=e.lv;if(v.entry==null)return `รอราคาลงมาที่ <b>${fp(v.wait)}</b> หรือต่ำกว่า`;
  return `เข้า <b>${fp(v.entry)}</b> · ตัดขาดทุน <b>${fp(v.stop)}</b> · TP <b>${fp(v.tp1)}</b>`}
 const SEGC={tech:'#3b82f6',semi:'#8b5cf6',bank:'#0ea5e9',fin:'#14b8a6',health:'#ec4899',staples:'#f59e0b',discr:'#f97316',comm:'#6366f1',energy:'#ef4444',indus:'#64748b',util:'#eab308',mat:'#a16207',reit:'#10b981'};
-function card(x){const s=x.s,e=x.e,t=e.t,p=peOf(s),b=isBank(s),c=s.c,n=c.length,d1=n>1?c[n-1]/c[n-2]-1:0,v=e.lv;
+function posBar(t,v){if(v.entry==null){const r=Math.max(0,Math.min(1,(t.hi-t.last)/(t.hi-v.wait||1)));return `<div class="pos" title="ระยะที่ราคาลงมาเทียบกับจุดที่รอ"><span class="tr"><i class="fill" style="width:${(r*100).toFixed(0)}%"></i></span><span class="pl2">ลงมาแล้ว ${(r*100).toFixed(0)}% ของระยะที่รอ</span></div>`}
+ const lo=v.stop,hi=v.tp2,sp=hi-lo||1,P=x=>Math.max(0,Math.min(100,(x-lo)/sp*100));
+ return `<div class="pos" title="ราคาตอนนี้อยู่ระหว่างจุดตัดขาดทุนกับเป้าหมายที่สอง"><span class="tr"><i class="seg1" style="width:${P(v.entry)}%"></i><i class="mk" style="left:${P(v.entry)}%"></i><i class="mk t" style="left:${P(v.tp1)}%"></i><i class="dot" style="left:${P(t.last)}%"></i></span><span class="lb"><span>SL ${fp(v.stop)}</span><span>เข้า ${fp(v.entry)}</span><span>TP1 ${fp(v.tp1)}</span><span>TP2 ${fp(v.tp2)}</span></span></div>`}
+function card(x,i){const s=x.s,e=x.e,t=e.t,p=peOf(s),b=isBank(s),c=s.c,n=c.length,d1=n>1?c[n-1]/c[n-2]-1:0,v=e.lv,fav=FAV.has(s.s);
  const ini=esc(s.s.replace(/\..*$/,'').replace(/^\d+$/,m=>m.slice(-4)).slice(0,4));
- const plan=v.entry==null?`<span class="pp w">รอที่ <b>${fp(v.wait)}</b></span>`:`<span class="pp e">เข้า <b>${fp(v.entry)}</b></span><span class="pp s">SL <b>${fp(v.stop)}</b></span><span class="pp t">TP <b>${fp(v.tp1)}</b></span>`;
- return `<button class="card" data-s="${esc(s.s)}">
-  <div class="ch"><span class="av" style="background:${SEGC[s.seg]||'#64748b'}">${ini}</span><span class="nm"><b>${esc(s.n||s.s)}</b><span class="sub">${esc(s.s)} · ${esc(REGN[x.reg]||'')}</span></span><span class="px"><b>${fp(t.last)}</b><span class="dc ${d1>=0?'up':'dn'}">${(d1>=0?'+':'')+(d1*100).toFixed(2)}%</span></span></div>
+ return `<article class="card" data-s="${esc(s.s)}" tabindex="0" role="button" style="--i:${Math.min(i||0,12)}">
+  <div class="ch"><span class="av" style="background:${SEGC[s.seg]||'#64748b'}">${ini}</span><span class="nm"><b>${esc(s.n||s.s)}</b><span class="sub">${esc(s.s)} · ${esc(REGN[x.reg]||'')}</span></span><span class="px"><b>${fp(t.last)}</b><span class="dc ${d1>=0?'up':'dn'}">${(d1>=0?'+':'')+(d1*100).toFixed(2)}%</span></span><button class="star${fav?' on':''}" data-star="${esc(s.s)}" aria-pressed="${fav}" aria-label="เก็บเป็นหุ้นโปรด"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg></button></div>
   <div class="sp st-${e.st}">${spark(c)}</div>
-  <div class="mid"><span class="badge st-${e.st}">${ST[e.st]}</span><span class="sub">${esc(SEGN[s.seg]||s.seg)}</span><span class="fs" title="เกณฑ์พื้นฐานที่ผ่าน">พื้นฐาน ${e.pass}/${e.app}</span></div>
+  <div class="mid"><span class="badge st-${e.st}">${ST[e.st]}</span><span class="sub">${esc(SEGN[s.seg]||s.seg)}</span><span class="ring" style="--p:${e.score}" title="เกณฑ์พื้นฐานที่ผ่าน"><b>${e.pass}/${e.app}</b></span></div>
   <div class="kv"><div>ลงจากยอด<b>${pct(t.dd)}</b></div><div>RSI<b>${num(t.rsi,0)}</b></div><div>ROE<b>${pct(s.roe)}</b></div><div>${b?'P/B':'P/E'}<b>${b?num(s.pb,2):num(p,1)}</b></div></div>
-  <div class="pl">${plan}</div>
- </button>`}
+  ${posBar(t,v)}
+ </article>`}
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+function countTo(id,n){const el=$(id),from=+el.dataset.n||0;el.dataset.n=n;if(RM.matches||from===n){el.textContent=n;return}const t0=performance.now(),d=600;
+ const step=t=>{const k=Math.min(1,(t-t0)/d),e=1-(1-k)**3;el.textContent=Math.round(from+(n-from)*e);if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
+const d1of=s=>{const c=s.c,n=c.length;return n>1?c[n-1]/c[n-2]-1:0};
+function renderPulse(){const base=rows.filter(x=>inFilter(x,false));if(!base.length){$('pulse').classList.add('hide');return}$('pulse').classList.remove('hide');
+ const up=base.filter(x=>d1of(x.s)>0).length;$('pulseNote').textContent=`${REGN[state.reg]} · ขึ้น ${up} ลง ${base.length-up} ตัว`;
+ const segs=SEG.slice(1).map(([k])=>{const g=base.filter(x=>x.s.seg===k);if(!g.length)return null;const avg=g.reduce((a,x)=>a+d1of(x.s),0)/g.length;
+  return {k,avg,n:g.length,turn:g.filter(x=>x.e.fund&&x.e.st==='turn').length}}).filter(Boolean);
+ $('heat').innerHTML=segs.map(g=>{const a=Math.max(-1,Math.min(1,g.avg/0.025)),col=a>=0?`rgba(16,185,129,${.15+.75*a})`:`rgba(225,29,72,${.15+.75*-a})`,ink=Math.abs(a)>.45?'#fff':'var(--ink)';
+  return `<button class="ht${state.seg===g.k?' on':''}" data-seg="${g.k}" style="background:${col};color:${ink}"><b>${SEGS[g.k]}</b><span>${(g.avg>=0?'+':'')+(g.avg*100).toFixed(2)}%</span>${g.turn?`<i>${g.turn} เริ่มกลับตัว</i>`:''}</button>`}).join('');
+ const srt=[...base].sort((a,b)=>d1of(b.s)-d1of(a.s)),mv=a=>a.map(x=>{const d=d1of(x.s);return `<button class="mvc" data-s="${esc(x.s.s)}"><b>${esc(x.s.s.replace(/\.(BK|HK|SS|SZ)$/,''))}</b><span class="${d>=0?'up':'dn'}">${(d>=0?'+':'')+(d*100).toFixed(1)}%</span></button>`}).join('');
+ $('mvUp').innerHTML=mv(srt.slice(0,6));$('mvDn').innerHTML=mv(srt.slice(-6).reverse())}
+function toggleFav(sym,btn){FAV.has(sym)?FAV.delete(sym):FAV.add(sym);ls.set('ss_fav_v1',[...FAV]);const on=FAV.has(sym);btn.classList.toggle('on',on);btn.setAttribute('aria-pressed',on);if(on&&!RM.matches){btn.classList.remove('pop');void btn.offsetWidth;btn.classList.add('pop')}if(state.view==='fav')render()}
 function render(){
  const segRows=rows.filter(x=>inFilter(x));
  const pick=segRows.filter(x=>x.e.fund&&x.e.st==='turn').length,near=segRows.filter(x=>x.e.fund&&x.e.st==='near').length,fund=segRows.filter(x=>x.e.fund).length;
- $('fPick').textContent=pick;$('fNear').textContent=near;$('fFund').textContent=fund;$('fAll').textContent=segRows.length;
+ countTo('fPick',pick);countTo('fNear',near);countTo('fFund',fund);countTo('fAll',segRows.length);renderPulse();
  const where=(state.seg==='all'?'':'กลุ่ม'+SEGN[state.seg])+(state.reg==='all'?'':(state.seg==='all'?'':' ')+'ใน'+REGN[state.reg]);
  $('head').textContent=pick?`${pick} หุ้นพื้นฐานดีที่ราคาเริ่มกลับตัว${where?' '+where:''}`:fund?`ยังไม่มีตัวที่เริ่มกลับตัว ${fund} หุ้นพื้นฐานดีกำลังรอจุดเข้า${where?' '+where:''}`:`ยังไม่มีหุ้นที่ผ่านเกณฑ์พื้นฐาน${where?' '+where:''}`;
  // chips
@@ -534,9 +605,9 @@ function render(){
   return `<button class="chip" data-seg="${k}" aria-pressed="${state.seg===k}" title="${t}">${SEGS[k]||t}${n?`<small>${n}</small>`:''}</button>`}).join('');
  for(const b of document.querySelectorAll('.tabs button,.figs .fig'))b.setAttribute('aria-pressed',b.dataset.v===state.view);
  const list=segRows.filter(viewOk).filter(matchQ).sort(sorter());
- const vn={pick:'หุ้นที่ผ่านเกณฑ์พื้นฐานทุกข้อ และราคาลงมาแล้วเริ่มกลับตัว',watch:'หุ้นที่ผ่านเกณฑ์พื้นฐาน แต่ราคายังลงอยู่หรือแค่ใกล้จุดกลับตัว เก็บไว้ติดตาม',all:'หุ้นทุกตัวในกลุ่มนี้ แตะการ์ดเพื่อดูว่าผ่านหรือไม่ผ่านข้อไหน',near:'หุ้นที่ผ่านเกณฑ์พื้นฐาน และราคาใกล้จุดกลับตัว รอให้ผ่านจุดเข้าก่อน',fund:'หุ้นที่ผ่านเกณฑ์พื้นฐานทุกข้อ ไม่ว่าราคาจะอยู่ตรงไหน'}[state.view];
+ const vn={pick:'หุ้นที่ผ่านเกณฑ์พื้นฐานทุกข้อ และราคาลงมาแล้วเริ่มกลับตัว',watch:'หุ้นที่ผ่านเกณฑ์พื้นฐาน แต่ราคายังลงอยู่หรือแค่ใกล้จุดกลับตัว เก็บไว้ติดตาม',all:'หุ้นทุกตัวในกลุ่มนี้ แตะการ์ดเพื่อดูว่าผ่านหรือไม่ผ่านข้อไหน',near:'หุ้นที่ผ่านเกณฑ์พื้นฐาน และราคาใกล้จุดกลับตัว รอให้ผ่านจุดเข้าก่อน',fund:'หุ้นที่ผ่านเกณฑ์พื้นฐานทุกข้อ ไม่ว่าราคาจะอยู่ตรงไหน',fav:'หุ้นที่คุณกดดาวเก็บไว้ จำไว้ในเครื่องนี้'}[state.view];
  $('viewNote').textContent=`${vn} (${list.length} ตัว)`;
- $('list').innerHTML=list.length?list.slice(0,state.shown).map(card).join(''):`<div class="empty">${state.view==='pick'?'ตอนนี้ยังไม่มีหุ้นที่เข้าเกณฑ์ครบในกลุ่มนี้ ลองดูแท็บ "รอจุดเข้า" หรือผ่อนเกณฑ์ที่ปุ่ม "ปรับเกณฑ์"':'ไม่พบหุ้นตามเงื่อนไขนี้'}</div>`;
+ $('list').innerHTML=list.length?list.slice(0,state.shown).map((x,i)=>card(x,i)).join(''):`<div class="empty">${state.view==='pick'?'ตอนนี้ยังไม่มีหุ้นที่เข้าเกณฑ์ครบในกลุ่มนี้ ลองดูแท็บ "รอจุดเข้า" หรือผ่อนเกณฑ์ที่ปุ่ม "ปรับเกณฑ์"':'ไม่พบหุ้นตามเงื่อนไขนี้'}</div>`;
  $('more').classList.toggle('hide',list.length<=state.shown);
  // segment bars
  const bars=SEG.slice(1).map(([k,t])=>{const g=rows.filter(x=>x.s.seg===k&&inFilter(x,false));const n=g.length||1;
@@ -645,7 +716,9 @@ function loadFile(f){$('fileMsg').textContent='กำลังอ่านไฟ
 function save(){const {rules,...rest}=state;window.claude?.hot?.snapshot?.(()=>({...rest}));ls.set('ss_view_v1',{seg:state.seg,reg:state.reg,view:state.view,sort:state.sort})}
 
 /* ---------- events ---------- */
-document.addEventListener('click',ev=>{const el=ev.target.closest('button,[data-close]');if(!el)return;
+document.addEventListener('click',ev=>{const el=ev.target.closest('button,[data-close],article[data-s]');if(!el)return;
+ if(el.dataset.star){ev.stopPropagation();toggleFav(el.dataset.star,el);return}
+ if(el.dataset.nav){const n=el.dataset.nav,sm=RM.matches?'auto':'smooth';if(n==='top')scrollTo({top:0,behavior:sm});else if(n==='sig'){const g=$('sigSec');(g.classList.contains('hide')?$('how'):g).scrollIntoView({behavior:sm})}else if(n==='rules'){rulesForm();$('alertRulesBox').classList.toggle('hide',location.protocol!=='file:');show('rules')}else{state.view=n;state.shown=60;render();$('viewNote').scrollIntoView({behavior:sm,block:'start'})}return}
  if(el.dataset.seg){state.seg=el.dataset.seg;state.shown=60;render();if(el.classList.contains('sbar'))window.scrollTo({top:0,behavior:'smooth'});return}
  if(el.dataset.v){state.view=el.dataset.v;state.shown=60;render();if(el.dataset.fig)$('viewNote').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});return}
  if(el.dataset.s){openDetail(el.dataset.s);return}
@@ -657,6 +730,7 @@ document.addEventListener('click',ev=>{const el=ev.target.closest('button,[data-
  if(el.id==='useDemo'){ls.del('ss_data_v1');useData(window.STOCK_DATA&&validData(window.STOCK_DATA)?window.STOCK_DATA:demoData(),window.STOCK_DATA?'mac':'demo');$('fileMsg').textContent=window.STOCK_DATA?'กลับไปใช้ข้อมูลจากโฟลเดอร์แอป':'ลบข้อมูลที่โหลดไว้แล้ว กำลังแสดงข้อมูลตัวอย่าง';return}
 });
 $('veil').addEventListener('click',hide);
+document.addEventListener('keydown',e=>{const a=e.target.closest&&e.target.closest('article[data-s]');if(a&&(e.key==='Enter'||e.key===' ')&&e.target===a){e.preventDefault();openDetail(a.dataset.s)}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hide()});
 $('rulesForm').addEventListener('change',e=>{const el=e.target,k=el.dataset.k;if(!k)return;
  if(el.type==='checkbox')setRule(k,el.checked);else{const v=parseFloat(el.value);if(isFinite(v))setRule(k,v)}});
