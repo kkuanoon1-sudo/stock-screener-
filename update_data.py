@@ -40,7 +40,12 @@ UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
 SEG_KEYS = ["tech", "semi", "bank", "fin", "health", "staples", "discr",
-            "comm", "energy", "indus", "util", "mat", "reit"]
+            "comm", "energy", "indus", "util", "mat", "reit", "crypto"]
+CRYPTO_NAMES = {"BTC-USD": "Bitcoin", "ETH-USD": "Ethereum"}
+
+
+def is_crypto_sym(sym):
+    return sym.endswith("-USD") or sym.endswith("-USDT")
 
 # ---------------------------------------------------------------- network
 def make_ssl_context():
@@ -424,12 +429,17 @@ def one(yf, sym, seg, full):
                       datetime.strptime(fa, "%Y-%m-%d").date()).days < FUND_MAX_AGE_DAYS
         except Exception:
             pass
-    if not age_ok:
+    if is_crypto_sym(sym):
+        # คริปโตไม่มีงบการเงิน ใช้แค่สัญญาณราคา
+        rec.update({"n": CRYPTO_NAMES.get(sym, sym), "ex": "Crypto", "cur": "USD", "fcur": "USD",
+                    "sector": "Crypto", "industry": "", "fin": {"years": []},
+                    "fAt": datetime.now(timezone.utc).strftime("%Y-%m-%d")})
+    elif not age_ok:
         rec.update(fetch_fundamentals(yf, sym))
         fresh_f = True
     rec.update(fetch_prices(yf, sym))
     rec["s"] = sym
-    rec["seg"] = seg or guess_segment(rec.get("sector"), rec.get("industry"))
+    rec["seg"] = "crypto" if is_crypto_sym(sym) else (seg or guess_segment(rec.get("sector"), rec.get("industry")))
     save_cache(sym, rec)
     return rec, fresh_f
 
@@ -549,6 +559,8 @@ def hist_ok(s):
 
 
 def fund_pass(s, R, fx):
+    if s.get("seg") == "crypto":
+        return True  # คริปโตไม่มีพื้นฐานให้ตรวจ ใช้แค่จุดกลับตัวของราคา
     b, fi = is_bank(s), is_fin(s)
     nl = fi or s.get("seg") in ("reit", "util")
     res = []

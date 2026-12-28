@@ -408,10 +408,10 @@ select,input[type=search]{background:var(--card);border-radius:12px}
 <script src="data/data.js" onerror="void 0"></script>
 <script>
 {
-const SEG=[['all','ทุกกลุ่ม'],['tech','เทคโนโลยี'],['semi','ชิป'],['bank','ธนาคาร'],['fin','ประกันและการเงิน'],['health','สุขภาพและยา'],['staples','สินค้าจำเป็น'],['discr','ค้าปลีกและรถยนต์'],['comm','สื่อสารและบันเทิง'],['energy','พลังงาน'],['indus','อุตสาหกรรม'],['util','ไฟฟ้าและน้ำ'],['mat','วัสดุและเหมือง'],['reit','อสังหาฯ']];
+const SEG=[['all','ทุกกลุ่ม'],['tech','เทคโนโลยี'],['semi','ชิป'],['bank','ธนาคาร'],['fin','ประกันและการเงิน'],['health','สุขภาพและยา'],['staples','สินค้าจำเป็น'],['discr','ค้าปลีกและรถยนต์'],['comm','สื่อสารและบันเทิง'],['energy','พลังงาน'],['indus','อุตสาหกรรม'],['util','ไฟฟ้าและน้ำ'],['mat','วัสดุและเหมือง'],['reit','อสังหาฯ'],['crypto','คริปโต']];
 const SEGN=Object.fromEntries(SEG);
-const SEGS={all:'ทุกกลุ่ม',tech:'เทค',semi:'ชิป',bank:'ธนาคาร',fin:'การเงิน',health:'สุขภาพ',staples:'ของใช้จำเป็น',discr:'ค้าปลีก รถ',comm:'สื่อสาร',energy:'พลังงาน',indus:'อุตสาหกรรม',util:'ไฟฟ้า',mat:'วัสดุ',reit:'อสังหาฯ'};
-const REG=[['all','ทุกตลาด'],['us','สหรัฐฯ'],['th','ไทย'],['hk','ฮ่องกง'],['cn','จีน A-share'],['eu','ยุโรป'],['jp','ญี่ปุ่น'],['kt','เกาหลีและไต้หวัน'],['in','อินเดีย'],['ot','ตลาดอื่น']];
+const SEGS={all:'ทุกกลุ่ม',tech:'เทค',semi:'ชิป',bank:'ธนาคาร',fin:'การเงิน',health:'สุขภาพ',staples:'ของใช้จำเป็น',discr:'ค้าปลีก รถ',comm:'สื่อสาร',energy:'พลังงาน',indus:'อุตสาหกรรม',util:'ไฟฟ้า',mat:'วัสดุ',reit:'อสังหาฯ',crypto:'คริปโต'};
+const REG=[['all','ทุกตลาด'],['us','สหรัฐฯ'],['th','ไทย'],['hk','ฮ่องกง'],['cn','จีน A-share'],['eu','ยุโรป'],['jp','ญี่ปุ่น'],['kt','เกาหลีและไต้หวัน'],['in','อินเดีย'],['cr','คริปโต'],['ot','ตลาดอื่น']];
 const REGN=Object.fromEntries(REG);
 const SUF={L:'eu',DE:'eu',PA:'eu',AS:'eu',SW:'eu',MC:'eu',MI:'eu',BR:'eu',CO:'eu',OL:'eu',ST:'eu',HE:'eu',VI:'eu',LS:'eu',IR:'eu',T:'jp',HK:'hk',SS:'cn',SZ:'cn',KS:'kt',KQ:'kt',TW:'kt',TWO:'kt',NS:'in',BO:'in',BK:'th',SI:'ot',AX:'ot',TO:'ot',V:'ot',NZ:'ot'};
 const ST={turn:'เริ่มกลับตัว',near:'ใกล้จุดกลับตัว',fall:'ยังลงต่อ',weak:'แนวโน้มยาวยังลง',high:'ราคายังไม่ลงมา',ran:'เด้งไปไกลแล้ว'};
@@ -546,10 +546,11 @@ function checks(s,R){
  return L}
 function bigN(v){const a=Math.abs(v);return a>=1e12?(v/1e12).toFixed(2)+' ล้านล้าน':a>=1e9?(v/1e9).toFixed(1)+' พันล้าน':a>=1e6?(v/1e6).toFixed(0)+' ล้าน':(+v).toFixed(0)}
 function big(v,cur){return v==null?'–':bigN(v)+' '+(cur==='GBp'?'GBP':cur||'')}
-function evalS(s,R){const L=checks(s,R);let pass=0,app=0,fail=0;
+function evalS(s,R){if(s.seg==='crypto'){const t=tech(s),st=status(t,R);return {L:[{lab:'คริปโตไม่มีงบการเงิน แอปใช้แค่สัญญาณราคา',val:'',pass:null}],pass:0,app:0,fund:true,score:100,st,t,lv:levels(t,st,R),crypto:true}}
+ const L=checks(s,R);let pass=0,app=0,fail=0;
  for(const c of L){if(c.pass==null){if(R.strict){app++;fail++}continue}app++;c.pass?pass++:fail++}
  const t=tech(s),st=status(t,R);return {L,pass,app,fund:app>0&&fail===0,score:app?Math.round(100*pass/app):0,st,t,lv:levels(t,st,R)}}
-function regionOf(sym){const m=/\.([A-Z]+)$/.exec(sym);return m?SUF[m[1]]||'ot':'us'}
+function regionOf(sym){if(/-USDT?$/.test(sym))return 'cr';const m=/\.([A-Z]+)$/.exec(sym);return m?SUF[m[1]]||'ot':'us'}
 
 /* ---------- render ---------- */
 let rows=[];
@@ -568,19 +569,19 @@ function spark(c){const a=c.slice(-130),mn=Math.min(...a),mx=Math.max(...a),sp=m
  return `<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,30 ${pts} 100,30" fill="currentColor" opacity=".10"/><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`}
 function planLine(e){const v=e.lv;if(v.entry==null)return `รอราคาลงมาที่ <b>${fp(v.wait)}</b> หรือต่ำกว่า`;
  return `เข้า <b>${fp(v.entry)}</b> · ตัดขาดทุน <b>${fp(v.stop)}</b> · TP <b>${fp(v.tp1)}</b>`}
-const SEGC={tech:'#3b82f6',semi:'#8b5cf6',bank:'#0ea5e9',fin:'#14b8a6',health:'#ec4899',staples:'#f59e0b',discr:'#f97316',comm:'#6366f1',energy:'#ef4444',indus:'#64748b',util:'#eab308',mat:'#a16207',reit:'#10b981'};
+const SEGC={tech:'#3b82f6',semi:'#8b5cf6',bank:'#0ea5e9',fin:'#14b8a6',health:'#ec4899',staples:'#f59e0b',discr:'#f97316',comm:'#6366f1',energy:'#ef4444',indus:'#64748b',util:'#eab308',mat:'#a16207',reit:'#10b981',crypto:'#f7931a'};
 const SHORT={"0700": "Tencent", "9988": "Alibaba", "3690": "Meituan", "1810": "Xiaomi", "9618": "JD.com", "1024": "Kuaishou", "9999": "NetEase", "9888": "Baidu", "0941": "China Mobile", "0981": "SMIC", "0285": "BYD Elec", "2382": "Sunny Optical", "0005": "HSBC", "0939": "CCB", "1398": "ICBC", "3988": "Bank of China", "1288": "ABC", "2388": "BOC HK", "1299": "AIA", "2318": "Ping An", "2628": "China Life", "0388": "HKEX", "0883": "CNOOC", "0857": "PetroChina", "0386": "Sinopec", "1211": "BYD", "2020": "Anta", "2331": "Li Ning", "1928": "Sands China", "0027": "Galaxy Ent", "0291": "CR Beer", "0322": "Tingyi", "2319": "Mengniu", "1177": "Sino Biopharm", "2269": "WuXi Bio", "1093": "CSPC", "0016": "SHK Prop", "0001": "CK Hutchison", "0669": "Techtronic", "0002": "CLP", "0003": "HK Gas", "0006": "Power Assets", "1109": "CR Land", "0960": "Longfor", "2899": "Zijin", "600519": "Moutai", "000858": "Wuliangye", "600887": "Yili", "300750": "CATL", "002594": "BYD A", "000333": "Midea", "000651": "Gree", "601888": "China Tourism", "601318": "Ping An A", "600030": "CITIC Sec", "300059": "East Money", "600036": "CM Bank", "601398": "ICBC A", "601288": "ABC A", "601988": "BOC A", "601166": "Ind. Bank", "000001": "Ping An Bank", "600900": "Yangtze Power", "601012": "LONGi", "600276": "Hengrui", "300760": "Mindray", "603259": "WuXi AppTec", "601899": "Zijin A", "600309": "Wanhua", "600585": "Conch Cement", "002415": "Hikvision", "002475": "Luxshare", "688981": "SMIC A", "600028": "Sinopec A", "601857": "PetroChina A"};
 const shortName=sym=>{const b=sym.replace(/\.(HK|SS|SZ|BK)$/,'');return SHORT[b]||b};
 function posBar(t,v){if(v.entry==null){const r=Math.max(0,Math.min(1,(t.hi-t.last)/(t.hi-v.wait||1)));return `<div class="pos" title="ระยะที่ราคาลงมาเทียบกับจุดที่รอ"><span class="tr"><i class="fill" style="width:${(r*100).toFixed(0)}%"></i></span><span class="pl2">ลงมาแล้ว ${(r*100).toFixed(0)}% ของระยะที่รอ</span></div>`}
  const lo=v.stop,hi=v.tp2,sp=hi-lo||1,P=x=>Math.max(0,Math.min(100,(x-lo)/sp*100));
  return `<div class="pos" title="ราคาตอนนี้อยู่ระหว่างจุดตัดขาดทุนกับเป้าหมายที่สอง"><span class="tr"><i class="seg1" style="width:${P(v.entry)}%"></i><i class="mk" style="left:${P(v.entry)}%"></i><i class="mk t" style="left:${P(v.tp1)}%"></i><i class="dot" style="left:${P(t.last)}%"></i></span><span class="lb"><span>SL ${fp(v.stop)}</span><span>เข้า ${fp(v.entry)}</span><span>TP1 ${fp(v.tp1)}</span><span>TP2 ${fp(v.tp2)}</span></span></div>`}
 function card(x,i){const s=x.s,e=x.e,t=e.t,p=peOf(s),b=isBank(s),c=s.c,n=c.length,d1=n>1?c[n-1]/c[n-2]-1:0,v=e.lv,fav=FAV.has(s.s);
- const base=s.s.replace(/\..*$/,''),ini=esc((/^\d+$/.test(base)?shortName(s.s).replace(/[^A-Za-z]/g,''):base).slice(0,4).toUpperCase()||base.slice(-4));
+ const base=s.s.replace(/\..*$/,'').replace(/-USDT?$/,''),ini=esc((/^\d+$/.test(base)?shortName(s.s).replace(/[^A-Za-z]/g,''):base).slice(0,4).toUpperCase()||base.slice(-4));
  return `<article class="card" data-s="${esc(s.s)}" tabindex="0" role="button" style="--i:${Math.min(i||0,12)}">
   <div class="ch"><span class="av" style="background:${SEGC[s.seg]||'#64748b'}">${ini}</span><span class="nm"><b>${esc(s.n||s.s)}</b><span class="sub">${esc(s.s)}${/^\d/.test(s.s)?' · '+esc(shortName(s.s)):''} · ${esc(REGN[x.reg]||'')}</span></span><span class="px"><b>${fp(t.last)}</b><span class="dc ${d1>=0?'up':'dn'}">${(d1>=0?'+':'')+(d1*100).toFixed(2)}%</span></span><button class="star${fav?' on':''}" data-star="${esc(s.s)}" aria-pressed="${fav}" aria-label="เก็บเป็นหุ้นโปรด"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg></button></div>
   <div class="sp st-${e.st}">${spark(c)}</div>
-  <div class="mid"><span class="badge st-${e.st}">${ST[e.st]}</span><span class="sub">${esc(SEGN[s.seg]||s.seg)}</span><span class="ring" style="--p:${e.score}" title="เกณฑ์พื้นฐานที่ผ่าน"><b>${e.pass}/${e.app}</b></span></div>
-  <div class="kv"><div>ลงจากยอด<b>${pct(t.dd)}</b></div><div>RSI<b>${num(t.rsi,0)}</b></div><div>ROE<b>${pct(s.roe)}</b></div><div>${b?'P/B':'P/E'}<b>${b?num(s.pb,2):num(p,1)}</b></div></div>
+  <div class="mid"><span class="badge st-${e.st}">${ST[e.st]}</span><span class="sub">${esc(SEGN[s.seg]||s.seg)}</span><span class="ring" style="--p:${e.score}" title="เกณฑ์พื้นฐานที่ผ่าน"><b>${e.crypto?'ราคา':e.pass+'/'+e.app}</b></span></div>
+  <div class="kv"><div>ลงจากยอด<b>${pct(t.dd)}</b></div><div>RSI<b>${num(t.rsi,0)}</b></div>${e.crypto?`<div>สูงสุด 1 ปี<b>${fp(t.hi)}</b></div><div>เด้งจากต่ำสุด<b>${pct(t.bounce,1)}</b></div>`:`<div>ROE<b>${pct(s.roe)}</b></div><div>${b?'P/B':'P/E'}<b>${b?num(s.pb,2):num(p,1)}</b></div>`}</div>
   ${posBar(t,v)}
  </article>`}
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
@@ -653,7 +654,7 @@ function openDetail(sym){const x=rows.find(r=>r.s.s===sym);if(!x)return;const s=
   ${planBlock(s,e,t)}
   <div class="chartbox"><svg id="pc" height="230" role="img" aria-label="กราฟราคา 1 ปี"></svg><svg id="rc" height="70" role="img" aria-label="กราฟ RSI"></svg></div>
   <div class="legend"><span><i style="background:var(--ink)"></i>ราคาปิด</span><span><i style="background:var(--blue)"></i>เฉลี่ย 50 วัน</span><span><i style="background:var(--amber)"></i>เฉลี่ย 200 วัน</span><span><i style="background:var(--green)"></i>RSI พร้อมเส้น 30 และ 70</span><span>เส้นประ: จุดเข้า ตัดขาดทุน และเป้าหมาย</span></div>
-  <h3 class="sec">เกณฑ์พื้นฐาน ผ่าน ${e.pass} จาก ${e.app} ข้อ</h3>
+  <h3 class="sec">${e.crypto?'ใช้แค่สัญญาณราคา':`เกณฑ์พื้นฐาน ผ่าน ${e.pass} จาก ${e.app} ข้อ`}</h3>
   <ul class="checks">${e.L.map(c=>`<li><span class="${c.pass==null?'na':c.pass?'ok':'no'}">${c.pass==null?'–':c.pass?'✓':'✗'}</span><span>${esc(c.lab)}</span><span class="v">${esc(c.val)}</span></li>`).join('')}</ul>
   <h3 class="sec">ตัวเลขสำคัญ</h3>
   <div class="fgrid">${[['P/E ย้อนหลัง',num(s.pe,1)],['P/E คาดการณ์',num(s.fpe,1)],['P/B',num(s.pb,2)],['ปันผล',pct(s.dy,2)],['ROE',pct(s.roe,1)],['ROA',pct(s.roa,1)],['กำไรสุทธิ',pct(s.pm,1)],['กำไรจากดำเนินงาน',pct(s.om,1)],['ยอดขายโต',pct(s.revG,1)],['กำไรโต',pct(s.epsG,1)],['หนี้ต่อทุน',s.de==null?'–':num(s.de,0)+'%'],['สภาพคล่อง',num(s.cr,2)],['มูลค่าตลาด',mcapUsd(s)?'$'+bigN(mcapUsd(s)):'–'],['จุดสูงสุด 1 ปี',num(t.hi,2)],['จุดต่ำสุด 1 ปี',num(t.lo52,2)],['เบต้า',num(s.beta,2)]].map(([k,v])=>`<div class="kvl"><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
