@@ -1,6 +1,6 @@
 {
-  "name": "คัดหุ้นทั่วโลก",
-  "short_name": "คัดหุ้น",
+  "name": "Stock Pick",
+  "short_name": "Stock Pick",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f2f4f7",
