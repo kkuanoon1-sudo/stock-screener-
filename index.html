@@ -38,9 +38,9 @@ button{cursor:pointer}
 
 /* controls */
 .bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 10px;scrollbar-width:none}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;padding:12px 0 10px}
 .chips::-webkit-scrollbar{display:none}
-.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;min-height:40px;font-size:14.5px;white-space:nowrap}
+.chip{text-align:center;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;min-height:40px;font-size:14.5px;white-space:nowrap}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .chip small{opacity:.7;margin-left:4px}
 .row{display:flex;flex-wrap:wrap;gap:8px;padding-bottom:12px;align-items:center}
@@ -63,7 +63,7 @@ main{padding:18px 0 10px}
 .sub{font-size:13px;color:var(--mute)}
 .badge{flex:none;font-size:12.5px;font-weight:600;border-radius:999px;padding:2px 9px;white-space:nowrap;border:1px solid currentColor}
 .st-turn{color:var(--green)}.st-near{color:var(--amber)}.st-fall{color:var(--red)}.st-weak{color:var(--red)}.st-high{color:var(--mute)}.st-ran{color:var(--blue)}
-.card svg{width:100%;height:42px;display:block}
+.card>*{width:100%}.card svg{width:100%;height:42px;display:block}
 .kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;font-size:12.5px;color:var(--mute)}
 .kv b{display:block;font:600 15px/1.2 var(--num);color:var(--ink)}
 .score{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);width:100%}
@@ -135,7 +135,7 @@ footer{padding:18px 0 40px;color:var(--mute);font-size:13.5px}
 .rl small{display:block;color:var(--mute);font-size:12.5px}
 .presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
 .hide{display:none!important}
-@media(max-width:640px){.bar{position:static}.row select{flex:1 1 40%}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.figs div{padding-top:10px}.kv{grid-template-columns:repeat(2,minmax(0,1fr))}.sbar{grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 4.8em;font-size:13.5px}.sheet{width:100%}}
+@media(max-width:640px){.bar{position:static}.row select{flex:1 1 40%}.band{padding:12px 0 14px}.band .meta{font-size:12.5px}.band h1{font-size:22px;margin:6px 0 10px}.figs{grid-template-columns:repeat(4,minmax(0,1fr))!important}.figs div{padding:8px 6px 0 0!important}.figs b{font-size:24px}.figs span{font-size:11.5px;line-height:1.3;display:block}.chip{padding:4px 4px;min-height:34px;font-size:13px}.chips{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:10px 0 8px}.tabs{flex:1 1 100%}.tabs button{flex:1;min-height:38px;padding:6px 8px}.row{gap:6px;padding-bottom:10px}select,input[type=search]{min-height:40px;padding:6px 8px}.btn{min-height:40px}.grid{gap:8px}.card{padding:11px 12px;gap:4px}.card svg{height:30px}.kv{grid-template-columns:repeat(4,minmax(0,1fr))!important;font-size:11.5px}.kv b{font-size:14px}.plan{font-size:12px;padding-top:4px}.plan b{font-size:13px}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.figs div{padding-top:10px}.kv{grid-template-columns:repeat(2,minmax(0,1fr))}.sbar{grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 4.8em;font-size:13.5px}.sheet{width:100%}}
 @media(prefers-reduced-motion:no-preference){.card{transition:border-color .15s}}
 </style>
 </head>
@@ -145,10 +145,10 @@ footer{padding:18px 0 40px;color:var(--mute);font-size:13.5px}
   <div class="meta"><span id="dsrc">กำลังโหลดข้อมูล…</span><span id="demoTag" class="demo hide">ข้อมูลตัวอย่าง บริษัทสมมติ</span></div>
   <h1 id="head">คัดหุ้นทั่วโลก</h1>
   <div class="figs">
-   <div><b id="fPick">–</b><span>พื้นฐานดีและราคาเริ่มกลับตัว</span></div>
-   <div><b id="fNear">–</b><span>พื้นฐานดี ใกล้จุดกลับตัว</span></div>
-   <div><b id="fFund">–</b><span>ผ่านเกณฑ์พื้นฐาน</span></div>
-   <div><b id="fAll">–</b><span>หุ้นทั้งหมดในกลุ่มนี้</span></div>
+   <div><b id="fPick">–</b><span>เริ่มกลับตัว</span></div>
+   <div><b id="fNear">–</b><span>ใกล้กลับตัว</span></div>
+   <div><b id="fFund">–</b><span>พื้นฐานผ่าน</span></div>
+   <div><b id="fAll">–</b><span>หุ้นทั้งหมด</span></div>
   </div>
  </div>
 </header>
@@ -293,6 +293,7 @@ footer{padding:18px 0 40px;color:var(--mute);font-size:13.5px}
 {
 const SEG=[['all','ทุกกลุ่ม'],['tech','เทคโนโลยี'],['semi','ชิป'],['bank','ธนาคาร'],['fin','ประกันและการเงิน'],['health','สุขภาพและยา'],['staples','สินค้าจำเป็น'],['discr','ค้าปลีกและรถยนต์'],['comm','สื่อสารและบันเทิง'],['energy','พลังงาน'],['indus','อุตสาหกรรม'],['util','ไฟฟ้าและน้ำ'],['mat','วัสดุและเหมือง'],['reit','อสังหาฯ']];
 const SEGN=Object.fromEntries(SEG);
+const SEGS={all:'ทุกกลุ่ม',tech:'เทค',semi:'ชิป',bank:'ธนาคาร',fin:'การเงิน',health:'สุขภาพ',staples:'ของใช้จำเป็น',discr:'ค้าปลีก รถ',comm:'สื่อสาร',energy:'พลังงาน',indus:'อุตสาหกรรม',util:'ไฟฟ้า',mat:'วัสดุ',reit:'อสังหาฯ'};
 const REG=[['all','ทุกตลาด'],['us','สหรัฐฯ'],['th','ไทย'],['hk','ฮ่องกง'],['cn','จีน A-share'],['eu','ยุโรป'],['jp','ญี่ปุ่น'],['kt','เกาหลีและไต้หวัน'],['in','อินเดีย'],['ot','ตลาดอื่น']];
 const REGN=Object.fromEntries(REG);
 const SUF={L:'eu',DE:'eu',PA:'eu',AS:'eu',SW:'eu',MC:'eu',MI:'eu',BR:'eu',CO:'eu',OL:'eu',ST:'eu',HE:'eu',VI:'eu',LS:'eu',IR:'eu',T:'jp',HK:'hk',SS:'cn',SZ:'cn',KS:'kt',KQ:'kt',TW:'kt',TWO:'kt',NS:'in',BO:'in',BK:'th',SI:'ot',AX:'ot',TO:'ot',V:'ot',NZ:'ot'};
@@ -466,7 +467,7 @@ function render(){
  $('head').textContent=pick?`${pick} หุ้นพื้นฐานดีที่ราคาเริ่มกลับตัว${where?' '+where:''}`:fund?`ยังไม่มีตัวที่เริ่มกลับตัว ${fund} หุ้นพื้นฐานดีกำลังรอจุดเข้า${where?' '+where:''}`:`ยังไม่มีหุ้นที่ผ่านเกณฑ์พื้นฐาน${where?' '+where:''}`;
  // chips
  $('segChips').innerHTML=SEG.map(([k,t])=>{const n=k==='all'?rows.filter(x=>inFilter(x,false)&&x.e.fund&&x.e.st==='turn').length:rows.filter(x=>x.s.seg===k&&inFilter(x,false)&&x.e.fund&&x.e.st==='turn').length;
-  return `<button class="chip" data-seg="${k}" aria-pressed="${state.seg===k}">${t}${n?`<small>${n}</small>`:''}</button>`}).join('');
+  return `<button class="chip" data-seg="${k}" aria-pressed="${state.seg===k}" title="${t}">${SEGS[k]||t}${n?`<small>${n}</small>`:''}</button>`}).join('');
  for(const b of document.querySelectorAll('.tabs button'))b.setAttribute('aria-pressed',b.dataset.v===state.view);
  const list=segRows.filter(viewOk).filter(matchQ).sort(sorter());
  const vn={pick:'หุ้นที่ผ่านเกณฑ์พื้นฐานทุกข้อ และราคาลงมาแล้วเริ่มกลับตัว',watch:'หุ้นที่ผ่านเกณฑ์พื้นฐาน แต่ราคายังลงอยู่หรือแค่ใกล้จุดกลับตัว เก็บไว้ติดตาม',all:'หุ้นทุกตัวในกลุ่มนี้ แตะการ์ดเพื่อดูว่าผ่านหรือไม่ผ่านข้อไหน'}[state.view];
@@ -482,7 +483,7 @@ function render(){
 function renderSignals(){const sg=DATA.signals;const box=$('sigSec');
  if(!sg||(!(sg.active||[]).length&&!(sg.log||[]).length)){box.classList.add('hide');return}
  box.classList.remove('hide');const act=sg.active||[];
- $('sigNote').textContent=`เมื่อหุ้นที่ผ่านพื้นฐานถึงจุดเข้า แอปบน Mac จะจดราคาเข้า ตัดขาดทุน และเป้าหมายไว้ แล้วเตือนเมื่อราคาถึงเป้าหมายหรือหลุดจุดตัดขาดทุน ตรวจล่าสุด ${sg.checkedAt||'–'} ตอนนี้ติดตาม ${act.length} ตัว`;
+ $('sigNote').textContent=`เมื่อหุ้นที่ผ่านพื้นฐานถึงจุดเข้า แอปจะจดราคาเข้า ตัดขาดทุน และเป้าหมายไว้ แล้วเตือนเมื่อราคาถึงเป้าหมายหรือหลุดจุดตัดขาดทุน ตรวจล่าสุด ${sg.checkedAt||'–'} ตอนนี้ติดตาม ${act.length} ตัว`;
  const byS=Object.fromEntries(DATA.stocks.map(x=>[x.s,x]));
  $('sigRows').innerHTML=act.length?act.map(a=>{const st=byS[a.s],now=st?st.c[st.c.length-1]:a.last,g=now/a.entry-1;
   return `<tr><td class="name"><button class="linkish" data-s="${esc(a.s)}">${esc(a.n||a.s)}</button><br><small class="sub">${esc(a.s)}${(a.hit||[]).includes('tp1')?' · ถึง TP1 แล้ว':''}</small></td><td>${esc((a.at||'').slice(0,10))}</td><td>${fp(a.entry)}</td><td style="color:${g>=0?'var(--green)':'var(--red)'}">${fp(now)} (${(g*100>=0?'+':'')+(g*100).toFixed(1)}%)</td><td>${fp(a.stop)}</td><td>${fp(a.tp1)}</td><td>${fp(a.tp2)}</td></tr>`}).join(''):'<tr><td class="name" colspan="7">ตอนนี้ยังไม่มีหุ้นที่กำลังติดตาม</td></tr>';
