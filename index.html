@@ -643,7 +643,7 @@ function dataInfo(){
  const demo=!!DATA.demo;$('demoTag').classList.toggle('hide',!demo);
  const age=DATA.lastPriceDay?Math.round((Date.now()-new Date(+DATA.lastPriceDay.slice(0,4),+DATA.lastPriceDay.slice(4,6)-1,+DATA.lastPriceDay.slice(6)))/864e5):null;
  $('dsrc').textContent=demo?'ยังไม่มีข้อมูลจริงในเครื่องนี้ ตัวเลขด้านล่างเป็นบริษัทสมมติ':`อัปเดต ${fmtBuilt(DATA.builtAt)} · ราคาปิดล่าสุด ${fmtDay(DATA.lastPriceDay)}${age>3?` (เก่า ${age} วัน)`:''} · ${DATA.stocks.length} ตัว`;
- $('dataInfo').textContent=demo?'ตอนนี้แสดงข้อมูลตัวอย่างของบริษัทสมมติ เพื่อให้เห็นว่าแอปทำงานอย่างไร โหลดไฟล์ stocks.json จาก Mac เพื่อดูหุ้นจริง':`ใช้ข้อมูลจริง ${DATA.stocks.length} หุ้น ดึงเมื่อ ${DATA.builtAt||'–'} ราคาปิดล่าสุดวันที่ ${fmtDay(DATA.lastPriceDay)} (${SRC==='file'?'จากไฟล์ที่โหลดไว้ในเครื่องนี้':location.protocol==='file:'?'จากโฟลเดอร์แอปบน Mac':'เว็บนี้อัปเดตเองทุกชั่วโมง'})`}
+ $('dataInfo').textContent=demo?'ตอนนี้แสดงข้อมูลตัวอย่างของบริษัทสมมติ เพื่อให้เห็นว่าแอปทำงานอย่างไร โหลดไฟล์ stocks.json จาก Mac เพื่อดูหุ้นจริง':`ใช้ข้อมูลจริง ${DATA.stocks.length} หุ้น ดึงเมื่อ ${DATA.builtAt||'–'} ราคาปิดล่าสุดวันที่ ${fmtDay(DATA.lastPriceDay)} (${SRC==='file'?'จากไฟล์ที่โหลดไว้ในเครื่องนี้':location.protocol==='file:'?'จากโฟลเดอร์แอปบน Mac':'เว็บนี้อัปเดตเองทุก 15 นาทีช่วงตลาดเปิด'})`}
 
 /* ---------- detail ---------- */
 function openDetail(sym){const x=rows.find(r=>r.s.s===sym);if(!x)return;const s=x.s,e=x.e,t=e.t,b=isBank(s),cur=s.cur==='GBp'?'GBp (เพนนี)':s.cur;
