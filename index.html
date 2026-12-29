@@ -251,26 +251,43 @@ select,input[type=search]{background:var(--card);border-radius:12px}
 }
 
 .band .meta{align-items:center}
-.band .meta{padding-right:104px}
-.rf{position:absolute;top:14px;right:14px;z-index:2;display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.16);color:#fff;border-radius:999px;padding:5px 12px;min-height:36px;font-size:13.5px;font-weight:500}
+.rf{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.16);color:#fff;border-radius:999px;padding:5px 12px;min-height:36px;font-size:13.5px;font-weight:500}
 .rf svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .rf:active{background:rgba(255,255,255,.3)}
 .rf.spin svg{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 #toast{position:fixed;left:50%;bottom:110px;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:30}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @media(min-width:641px){#toast{bottom:30px}}
+
+/* ---- polish 2 ---- */
+.figs .fig span{white-space:nowrap}@media(min-width:641px){.figs .fig span::after{content:' ›'}}
+.htop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.brand{display:inline-flex;align-items:center;gap:8px;font:600 15px var(--num);letter-spacing:.01em}
+.brand img{border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,.18);background:#fff}
+.rf{padding:6px 12px 6px 10px!important}
+.band .meta{font-size:13px;opacity:.88;padding:0}
+.band h1{letter-spacing:-.01em}
+.chip{min-height:38px;padding:6px 10px;font-size:14px}
+.chip small{display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:99px;background:var(--green);color:#fff;font:600 11px var(--num);margin-left:6px;opacity:1;padding:0 5px}
+.chip[aria-pressed=true] small{background:#fff;color:var(--green)}
+.ph h2,.segs h2{letter-spacing:-.01em}
+.ht{box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.bnav button[aria-current=true]{color:var(--green)}
+.bnav button[aria-current=true] svg{stroke-width:2.3}
+@media(max-width:640px){.htop{margin-bottom:6px}.brand{font-size:14px}.brand img{width:24px;height:24px}.band .meta{font-size:12px}.band h1{font-size:21px;margin:6px 0 10px}.chip{min-height:36px;font-size:13px}}
 </style>
 </head>
 <body>
 <header class="band">
  <div class="wrap"><div class="hero">
-  <div class="meta"><span id="dsrc">กำลังโหลดข้อมูล…</span><button class="rf" id="refresh" aria-label="รีเฟรชข้อมูล"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg><span>รีเฟรช</span></button><span id="demoTag" class="demo hide">ข้อมูลตัวอย่าง บริษัทสมมติ</span></div>
+  <div class="htop"><span class="brand"><img src="favicon-32.png" alt="" width="28" height="28">Stock Pick</span><button class="rf" id="refresh" aria-label="รีเฟรชข้อมูล"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg><span>รีเฟรช</span></button></div>
+  <div class="meta"><span id="dsrc">กำลังโหลดข้อมูล…</span><span id="demoTag" class="demo hide">ข้อมูลตัวอย่าง บริษัทสมมติ</span></div>
   <h1 id="head">คัดหุ้นทั่วโลก</h1>
   <div class="figs">
-   <button class="fig" data-v="pick" data-fig="1"><b id="fPick">–</b><span>เริ่มกลับตัว ›</span></button>
-   <button class="fig" data-v="near" data-fig="1"><b id="fNear">–</b><span>ใกล้กลับตัว ›</span></button>
-   <button class="fig" data-v="fund" data-fig="1"><b id="fFund">–</b><span>พื้นฐานผ่าน ›</span></button>
-   <button class="fig" data-v="all" data-fig="1"><b id="fAll">–</b><span>หุ้นทั้งหมด ›</span></button>
+   <button class="fig" data-v="pick" data-fig="1"><b id="fPick">–</b><span>เริ่มกลับตัว</span></button>
+   <button class="fig" data-v="near" data-fig="1"><b id="fNear">–</b><span>ใกล้กลับตัว</span></button>
+   <button class="fig" data-v="fund" data-fig="1"><b id="fFund">–</b><span>พื้นฐานผ่าน</span></button>
+   <button class="fig" data-v="all" data-fig="1"><b id="fAll">–</b><span>ทั้งหมด</span></button>
   </div>
  </div></div>
 </header>
@@ -626,6 +643,7 @@ function render(){
  $('segChips').innerHTML=SEG.map(([k,t])=>{const n=k==='all'?rows.filter(x=>inFilter(x,false)&&x.e.fund&&x.e.st==='turn').length:rows.filter(x=>x.s.seg===k&&inFilter(x,false)&&x.e.fund&&x.e.st==='turn').length;
   return `<button class="chip" data-seg="${k}" aria-pressed="${state.seg===k}" title="${t}">${SEGS[k]||t}${n?`<small>${n}</small>`:''}</button>`}).join('');
  for(const b of document.querySelectorAll('.tabs button,.figs .fig'))b.setAttribute('aria-pressed',b.dataset.v===state.view);
+ for(const b of document.querySelectorAll('.bnav button'))b.setAttribute('aria-current',b.dataset.nav===(state.view==='fav'?'fav':state.view==='pick'?'pick':'top'));
  const searching=!!state.q.trim();
  const list=(searching?rows.filter(x=>state.reg==='all'||x.reg===state.reg).filter(matchQ):segRows.filter(viewOk)).sort(sorter());
  $('pulse').classList.toggle('hide',searching);
