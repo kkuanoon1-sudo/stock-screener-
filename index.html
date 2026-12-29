@@ -275,6 +275,10 @@ select,input[type=search]{background:var(--card);border-radius:12px}
 .bnav button[aria-current=true]{color:var(--green)}
 .bnav button[aria-current=true] svg{stroke-width:2.3}
 @media(max-width:640px){.htop{margin-bottom:6px}.brand{font-size:14px}.brand img{width:24px;height:24px}.band .meta{font-size:12px}.band h1{font-size:21px;margin:6px 0 10px}.chip{min-height:36px;font-size:13px}}
+
+.shb{display:flex;align-items:center;gap:8px}
+.star.big{width:auto;height:44px;margin:0;padding:0 12px;gap:6px;display:inline-flex;align-items:center;border:1px solid var(--line);background:var(--card);border-radius:12px;font-size:14px;color:var(--ink)}
+.star.big.on{border-color:#f59e0b;color:#b45309}
 </style>
 </head>
 <body>
@@ -423,7 +427,7 @@ select,input[type=search]{background:var(--card);border-radius:12px}
 
 <div class="veil" id="veil"></div>
 <aside class="sheet" id="detail" aria-modal="true" role="dialog" aria-labelledby="dTitle">
- <div class="sh"><h2 id="dTitle">–</h2><button class="close" data-close aria-label="ปิด">×</button></div>
+ <div class="sh"><h2 id="dTitle">–</h2><span class="shb"><button class="star big" id="dStar" data-star="" aria-label="เก็บเป็นหุ้นโปรด"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg><span>เก็บเป็นโปรด</span></button><button class="close" data-close aria-label="ปิด">×</button></span></div>
  <div class="sb" id="dBody"></div>
 </aside>
 <aside class="sheet" id="rules" aria-modal="true" role="dialog" aria-labelledby="rTitle">
@@ -632,7 +636,8 @@ function renderPulse(){const base=rows.filter(x=>inFilter(x,false));if(!base.len
   return `<button class="ht${state.seg===g.k?' on':''}" data-seg="${g.k}" style="background:${col};color:${ink}"><b>${SEGS[g.k]}</b><span>${(g.avg>=0?'+':'')+(g.avg*100).toFixed(2)}%</span>${g.turn?`<i>${g.turn} เริ่มกลับตัว</i>`:''}</button>`}).join('');
  const srt=[...base].sort((a,b)=>d1of(b.s)-d1of(a.s)),mv=a=>a.map(x=>{const d=d1of(x.s);return `<button class="mvc" data-s="${esc(x.s.s)}"><b>${esc(shortName(x.s.s))}</b><span class="${d>=0?'up':'dn'}">${(d>=0?'+':'')+(d*100).toFixed(1)}%</span></button>`}).join('');
  $('mvUp').innerHTML=mv(srt.slice(0,6));$('mvDn').innerHTML=mv(srt.slice(-6).reverse())}
-function toggleFav(sym,btn){FAV.has(sym)?FAV.delete(sym):FAV.add(sym);ls.set('ss_fav_v1',[...FAV]);const on=FAV.has(sym);btn.classList.toggle('on',on);btn.setAttribute('aria-pressed',on);if(on&&!RM.matches){btn.classList.remove('pop');void btn.offsetWidth;btn.classList.add('pop')}if(state.view==='fav')render()}
+function toggleFav(sym,btn){const r=toggleFav0(sym,btn);const d=$('dStar');if(d&&d.dataset.star===sym){const on=FAV.has(sym);d.classList.toggle('on',on);d.setAttribute('aria-pressed',on);d.querySelector('span').textContent=on?'อยู่ในโปรดแล้ว':'เก็บเป็นโปรด'}for(const c of document.querySelectorAll(`.card .star[data-star="${CSS.escape(sym)}"]`)){const on=FAV.has(sym);c.classList.toggle('on',on);c.setAttribute('aria-pressed',on)}toast(FAV.has(sym)?'เก็บไว้ในโปรดแล้ว':'เอาออกจากโปรดแล้ว');return r}
+function toggleFav0(sym,btn){FAV.has(sym)?FAV.delete(sym):FAV.add(sym);ls.set('ss_fav_v1',[...FAV]);const on=FAV.has(sym);btn.classList.toggle('on',on);btn.setAttribute('aria-pressed',on);if(on&&!RM.matches){btn.classList.remove('pop');void btn.offsetWidth;btn.classList.add('pop')}if(state.view==='fav')render()}
 function render(){
  const segRows=rows.filter(x=>inFilter(x));
  const pick=segRows.filter(x=>x.e.fund&&x.e.st==='turn').length,near=segRows.filter(x=>x.e.fund&&x.e.st==='near').length,fund=segRows.filter(x=>x.e.fund).length;
@@ -675,7 +680,7 @@ function dataInfo(){
 
 /* ---------- detail ---------- */
 function openDetail(sym){const x=rows.find(r=>r.s.s===sym);if(!x)return;const s=x.s,e=x.e,t=e.t,b=isBank(s),cur=s.cur==='GBp'?'GBp (เพนนี)':s.cur;
- $('dTitle').textContent=s.n||s.s;
+ $('dTitle').textContent=s.n||s.s;{const st=$('dStar'),on=FAV.has(s.s);st.dataset.star=s.s;st.classList.toggle('on',on);st.setAttribute('aria-pressed',on);st.querySelector('span').textContent=on?'อยู่ในโปรดแล้ว':'เก็บเป็นโปรด'}
  const why={turn:`ราคาลงมา ${pct(-t.dd)} จากจุดสูงสุดใน 1 ปี RSI เคยลงไปถึง ${num(t.rsiMin,0)} แล้วกลับขึ้นมาที่ ${num(t.rsi,0)} และราคาเด้งจากจุดต่ำสุด 20 วันมา ${pct(t.bounce,1)}`,
   near:`ราคาลงมา ${pct(-t.dd)} RSI เริ่มหันขึ้น (${num(t.rsi,0)}) แต่ยังไม่ผ่านเงื่อนไขกลับตัวครบทุกข้อ`,
   fall:`ราคาลงมา ${pct(-t.dd)} และยังไม่มีสัญญาณว่าแรงขายหมด (RSI ${num(t.rsi,0)} ราคาห่างจุดต่ำสุด 20 วัน ${pct(t.bounce,1)})`,
