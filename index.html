@@ -279,6 +279,14 @@ select,input[type=search]{background:var(--card);border-radius:12px}
 .shb{display:flex;align-items:center;gap:8px}
 .star.big{width:auto;height:44px;margin:0;padding:0 12px;gap:6px;display:inline-flex;align-items:center;border:1px solid var(--line);background:var(--card);border-radius:12px;font-size:14px;color:var(--ink)}
 .star.big.on{border-color:#f59e0b;color:#b45309}
+
+/* sheet fit on phone */
+.sheet{overflow-x:hidden;overscroll-behavior:contain}
+.sheet>*{max-width:100%}
+.sh h2{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;line-height:1.25}
+.shb{flex:0 0 auto}
+.sheet svg,.sheet canvas,.sheet img{max-width:100%}
+@media(max-width:640px){.sh{padding:10px 14px}.sh h2{font-size:18px}.star.big{width:44px;padding:0;justify-content:center}.star.big span{display:none}.sh .close{width:44px;height:44px}}
 </style>
 </head>
 <body>
