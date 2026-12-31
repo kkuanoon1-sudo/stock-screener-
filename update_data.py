@@ -23,6 +23,7 @@ import investment as inv
 import backtest as bt
 import filing_audit as faudit
 import strategy_validation as sv
+import valuation as val
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(HERE, "data")
@@ -265,7 +266,7 @@ TS_FIELDS = ["TotalRevenue", "NetIncome", "NetIncomeCommonStockholders",
              "FreeCashFlow", "OperatingCashFlow", "StockholdersEquity",
              "TotalDebt", "DilutedEPS"]
 TS_EXTRA = ["OperatingIncome", "TaxRateForCalcs", "InvestedCapital", "RepurchaseOfCapitalStock", "IssuanceOfCapitalStock"]
-INTEL_SCHEMA = 1
+INTEL_SCHEMA = 2
 
 
 def fetch_annual_financials(yf, sym):
@@ -364,6 +365,8 @@ def fetch_fundamentals(yf, sym):
         "country": ap.get("country") or "",
         "mcap": raw(pr, "marketCap") or raw(sd, "marketCap"),
         "pe": raw(sd, "trailingPE"),
+        "trailingEps": raw(ks, "trailingEps"),
+        "bookValue": raw(ks, "bookValue"),
         "fpe": raw(sd, "forwardPE") or raw(ks, "forwardPE"),
         "pb": raw(ks, "priceToBook"),
         "ps": raw(sd, "priceToSalesTrailing12Months"),
@@ -912,7 +915,7 @@ def enrich_stocks(stocks,fx,asof=None,fetch_filings=False):
             m={}
         if m and m.get("currency") != (s.get("pcur") or s.get("cur")):
             # Per-share values cannot be compared across currencies/ADR ratios.
-            m={k:v for k,v in m.items() if k not in ("affoPerShare","dividendPerShare")}
+            m={k:v for k,v in m.items() if k not in ("affoPerShare","dividendPerShare","bookValuePerShare")}
         s["verifiedMetrics"]=m
     records=faudit.read(os.path.join(HERE,"verified_filings.json"))
     if fetch_filings:
@@ -924,6 +927,9 @@ def enrich_stocks(stocks,fx,asof=None,fetch_filings=False):
     peers=inv.peer_medians([s for s in stocks if fund_fresh(s) and (s.get("filingAudit") or {}).get("status")!="conflict"])
     for s in stocks:
         s["intelligence"]=inv.evaluate(s,fx,peers,asof)
+    vg=val.peer_groups([s for s in stocks if fund_fresh(s)])
+    for s in stocks:
+        s["valuation"]=val.estimate(s,vg,asof)
 
 
 def intelligence_ready(s,R):
