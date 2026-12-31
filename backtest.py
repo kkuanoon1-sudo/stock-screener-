@@ -13,7 +13,8 @@ VERSION = 1
 BENCHMARKS = {"US":"SPY", "TH":"TDEX.BK", "HK":"2800.HK", "CN":"510300.SS"}
 
 def rules_key(rules,cost=COST):
-    return hashlib.sha256(json.dumps({"version":VERSION,"rules":rules,"cost":cost},sort_keys=True).encode()).hexdigest()[:16]
+    trade_rules={k:v for k,v in rules.items() if k not in ("minLongScore","minLongCoverage","longTermAlerts")}
+    return hashlib.sha256(json.dumps({"version":VERSION,"rules":trade_rules,"cost":cost},sort_keys=True).encode()).hexdigest()[:16]
 
 def daydate(day):
     return datetime.strptime(str(day),"%Y%m%d").date()
