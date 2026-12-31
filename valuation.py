@@ -68,7 +68,9 @@ def estimate(s,groups,asof):
         source=audit.get("source") if known else "Yahoo provider trailing EPS (not filing-verified)"
         # Use multi-year annual growth for both bases. Yahoo's epsG/revG compare one quarter
         # with the same quarter a year earlier, which swung JNJ to -96% and GOOGL to -26%.
+        # Yahoo's annual diluted EPS is often missing; net income growth is the fallback.
         eg=cagr(s,"eps");rg=cagr(s,"rev")
+        if not finite(eg):eg=cagr(s,"ni")
         if finite(eg) and finite(rg):growth=min(eg,rg)
         basis="P/E";lo,hi=6.,30.;growth_cap=.12
     if not positive(base):return reject("missing_positive_per_share_basis")

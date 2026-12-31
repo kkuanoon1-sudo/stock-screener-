@@ -19,6 +19,11 @@ class ReviewFixes4(unittest.TestCase):
         self.assertEqual(r["status"], "provisional")
         self.assertAlmostEqual(r["growthInput"], (110 / 100) ** .5 - 1)
 
+    def test_net_income_growth_when_annual_eps_missing(self):
+        s = self.stock(); s["fin"]["eps"] = [None, None, None]; s["fin"]["ni"] = [50, 55, 60.5]
+        r = v.estimate(s, self.groups(s), date(2026, 12, 31))
+        self.assertAlmostEqual(r["growthInput"], (110 / 100) ** .5 - 1)
+
     def test_no_annual_history_no_estimate(self):
         s = self.stock(); s["fin"] = {"years": [], "eps": [], "rev": []}
         self.assertEqual(v.estimate(s, self.groups(s), date(2026, 12, 31))["reason"], "missing_growth_basis")
