@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       TZ: Asia/Bangkok
+      SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4

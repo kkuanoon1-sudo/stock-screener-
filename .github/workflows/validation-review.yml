@@ -1,0 +1,38 @@
+name: Historical validation review (no deployment)
+on:
+  pull_request:
+    paths: ['strategy_validation.py', 'backtest.py', '.github/workflows/validation-review.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  historical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: review-no-save-${{ github.run_id }}
+          restore-keys: stockdata-
+      - name: Replay genuine cached OHLC, if available (never fetch or deploy)
+        run: |
+          if [ -d data/cache ]; then
+            rm -f data/strategy_validation.json
+            rc=0
+            python -u update_data.py --validate-strategy || rc=$?
+            if [ "$rc" -eq 2 ]; then
+              echo 'OHLC unavailable or insufficient; no performance claim' >> "$GITHUB_STEP_SUMMARY"
+            elif [ "$rc" -ne 0 ]; then exit "$rc"; fi
+          else
+            echo 'No production OHLC cache available to this review workflow' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: strategy-validation-review
+          path: data/strategy_validation.json
+          if-no-files-found: ignore

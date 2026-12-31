@@ -283,6 +283,8 @@ select,input[type=search]{background:var(--card);border-radius:12px}
 /* sheet fit on phone */
 .sheet{overflow-x:hidden;overscroll-behavior:contain}
 .sheet>*{max-width:100%}
+.tabs{flex-wrap:wrap;max-width:100%}.tabs button{flex:1 0 auto;white-space:nowrap}
+@media(max-width:640px){.figs .fig span{white-space:normal;font-size:11.5px}.tabs{width:100%}.tabs button{padding:7px 6px;font-size:13px}}
 .sh h2{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;line-height:1.25}
 .shb{flex:0 0 auto}
 .sheet svg,.sheet canvas,.sheet img{max-width:100%}
@@ -296,8 +298,8 @@ select,input[type=search]{background:var(--card);border-radius:12px}
   <div class="meta"><span id="dsrc">กำลังโหลดข้อมูล…</span><span id="demoTag" class="demo hide">ข้อมูลตัวอย่าง บริษัทสมมติ</span></div>
   <h1 id="head">คัดหุ้นทั่วโลก</h1>
   <div class="figs">
-   <button class="fig" data-v="pick" data-fig="1"><b id="fPick">–</b><span>เริ่มกลับตัว</span></button>
-   <button class="fig" data-v="near" data-fig="1"><b id="fNear">–</b><span>ใกล้กลับตัว</span></button>
+   <button class="fig" data-v="pick" data-fig="1"><b id="fPick">–</b><span>เทรด: ผ่าน</span></button>
+   <button class="fig" data-v="long" data-fig="1"><b id="fLong">–</b><span>ถือยาว: ถึงโซน</span></button>
    <button class="fig" data-v="fund" data-fig="1"><b id="fFund">–</b><span>พื้นฐานผ่าน</span></button>
    <button class="fig" data-v="all" data-fig="1"><b id="fAll">–</b><span>ทั้งหมด</span></button>
   </div>
@@ -309,15 +311,17 @@ select,input[type=search]{background:var(--card);border-radius:12px}
   <div class="chips" id="segChips" role="group" aria-label="กลุ่มหุ้น"></div>
   <div class="row">
    <div class="tabs" role="group" aria-label="มุมมอง">
-    <button id="vPick" data-v="pick">น่าสนใจ</button>
-    <button id="vWatch" data-v="watch">รอจุดเข้า</button>
+    <button id="vLong" data-v="long">ถือยาว</button>
+    <button id="vPick" data-v="pick">เทรด</button>
+    <button id="vWatch" data-v="watch">รอเทรด</button>
     <button id="vAll" data-v="all">ทั้งหมด</button>
     <button id="vFav" data-v="fav">โปรด</button>
    </div>
    <select id="reg" aria-label="ตลาด"></select>
    <select id="sort" aria-label="เรียงตาม">
     <option value="score">เรียง: คะแนนลงทุนระยะยาว</option>
-    <option value="dividend">เรียง: Dividend Yield</option>
+    <option value="value">เรียง: ส่วนลดจากมูลค่าฐาน</option>
+   <option value="dividend">เรียง: Dividend Yield</option>
     <option value="coverage">เรียง: ความครบของข้อมูล</option>
     <option value="dd">เรียง: ลงจากจุดสูงสุดมากสุด</option>
     <option value="pe">เรียง: P/E ต่ำสุด</option>
@@ -432,7 +436,7 @@ select,input[type=search]{background:var(--card);border-radius:12px}
 </section>
 <nav class="bnav" aria-label="เมนู">
  <button data-nav="top"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>หน้าแรก</button>
- <button data-nav="pick"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>น่าสนใจ</button>
+ <button data-nav="pick"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>เทรด</button>
  <button data-nav="fav"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>โปรด</button>
  <button data-nav="sig"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg>สัญญาณ</button>
  <button data-nav="rules"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>เกณฑ์</button>
@@ -470,8 +474,8 @@ const SUF={L:'eu',DE:'eu',PA:'eu',AS:'eu',SW:'eu',MC:'eu',MI:'eu',BR:'eu',CO:'eu
 const ST={turn:'เริ่มกลับตัว',near:'ใกล้จุดกลับตัว',fall:'ยังลงต่อ',weak:'แนวโน้มยาวยังลง',high:'ราคายังไม่ลงมา',ran:'เด้งไปไกลแล้ว',insufficient:'ข้อมูลราคาไม่พอ'};
 const DEF={minDrop:15,rsiLow:35,rsiTurn:40,minBounce:3,maxBounce:15,aboveSma20:true,trendGuard:true,maxSlope:5,
  roeOn:true,roe:12,roeBank:10,pmOn:true,pm:8,revGOn:true,revG:0,epsGOn:false,epsG:0,deOn:true,de:150,crOn:false,cr:1,fcfOn:true,histOn:true,
- valOn:true,pe:30,pbBank:2,mcap:2,strict:true,rr:2,atrMult:1,minActualRR:1.5,intelligenceOn:true,minQualityScore:70,minCoverage:75,confirmVolume:false,minVolumeRatio:1.2,confirmMacd:false};
-const RULE_BOUNDS={minDrop:[0,95],rsiLow:[0,100],rsiTurn:[0,100],minBounce:[0,100],maxBounce:[0,100],maxSlope:[0,100],roe:[-100,200],roeBank:[-100,200],pm:[-100,100],revG:[-100,1000],epsG:[-100,1000],de:[0,10000],cr:[0,100],pe:[.01,1000],pbBank:[.01,100],mcap:[0,100000],rr:[.1,20],atrMult:[0,20],minActualRR:[.1,20],minQualityScore:[0,100],minCoverage:[75,100],minVolumeRatio:[.1,20]};
+ valOn:true,pe:30,pbBank:2,mcap:2,strict:true,rr:2,atrMult:1,minActualRR:1.5,intelligenceOn:true,minQualityScore:70,minCoverage:75,confirmVolume:false,minVolumeRatio:1.2,confirmMacd:false,minLongScore:75,minLongCoverage:85,longTermAlerts:false};
+const RULE_BOUNDS={minDrop:[0,95],rsiLow:[0,100],rsiTurn:[0,100],minBounce:[0,100],maxBounce:[0,100],maxSlope:[0,100],roe:[-100,200],roeBank:[-100,200],pm:[-100,100],revG:[-100,1000],epsG:[-100,1000],de:[0,10000],cr:[0,100],pe:[.01,1000],pbBank:[.01,100],mcap:[0,100000],rr:[.1,20],atrMult:[0,20],minActualRR:[.1,20],minQualityScore:[0,100],minCoverage:[75,100],minVolumeRatio:[.1,20],minLongScore:[70,100],minLongCoverage:[85,100]};
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
 function normalizeRules(user){const R={...DEF};for(const [k,v] of Object.entries(user||{})){if(typeof DEF[k]==='boolean'&&typeof v==='boolean')R[k]=v;else if(RULE_BOUNDS[k]&&finite(v)&&v>=RULE_BOUNDS[k][0]&&v<=RULE_BOUNDS[k][1])R[k]=v}
  R.strict=true;if(R.minBounce>R.maxBounce){R.minBounce=DEF.minBounce;R.maxBounce=DEF.maxBounce}if(R.rsiLow>=R.rsiTurn){R.rsiLow=DEF.rsiLow;R.rsiTurn=DEF.rsiTurn}return R}
@@ -509,6 +513,10 @@ const RULES=[
  ['คะแนนลงทุนระยะยาว',[
   ['intelligenceOn','minQualityScore','คะแนนขั้นต่ำ (0–100)','แยกจากตัวกรองพื้นฐานและจังหวะราคา'],
   [null,'minCoverage','ความครบของข้อมูลขั้นต่ำ (%)','ต่ำกว่า 75% ไม่ใช้จัดอันดับเป็นหุ้นคุณภาพ']]],
+ ['ถือยาว (แยกจากเทรด)',[
+  [null,'minLongScore','คะแนนถือยาวขั้นต่ำ (70–100)','ใช้ฐานมูลค่าที่ตรวจงบได้ และมีส่วนเผื่อราคา 20%'],
+  [null,'minLongCoverage','ความครบขั้นต่ำ (85–100%)','ไม่ลดข้อกำหนดข้อมูลที่ยืนยัน'],
+  ['longTermAlerts',null,'แจ้งเตือนหุ้นเฝ้าดูระยะยาว','ปิดโดยค่าเริ่มต้น; เปิดในไฟล์เกณฑ์ repo จึงแจ้งเตือนจริง แยกจากสัญญาณเทรด']]],
  ['สัญญาณยืนยันเพิ่ม (เลือกได้)',[
   ['confirmVolume','minVolumeRatio','Volume / ค่าเฉลี่ย 20 วันก่อนหน้า','ใช้แท่งราคาที่ปิดแล้ว'],
   ['confirmMacd',null,'MACD สูงกว่าเส้น signal','ข้อมูลไม่ครบจะไม่ผ่าน']]]];
@@ -519,7 +527,7 @@ const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return 
 
 let DATA=null,SRC='demo';
 let FAV=new Set(ls.get('ss_fav_v1')||[]);
-let state={seg:'all',reg:'all',view:'pick',sort:'score',q:'',rules:normalizeRules(ls.get('ss_rules_v1')),shown:60};
+let state={seg:'all',reg:'all',view:'long',sort:'score',q:'',rules:normalizeRules(ls.get('ss_rules_v1')),shown:60};
 
 /* ---------- demo data (fictional companies) ---------- */
 function rng(seed){let s=seed>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
@@ -621,15 +629,26 @@ function checks(s,R){
  return L}
 function bigN(v){const a=Math.abs(v);return a>=1e12?(v/1e12).toFixed(2)+' ล้านล้าน':a>=1e9?(v/1e9).toFixed(1)+' พันล้าน':a>=1e6?(v/1e6).toFixed(0)+' ล้าน':(+v).toFixed(0)}
 function big(v,cur){return v==null?'–':bigN(v)+' '+(cur==='GBp'?'GBP':cur||'')}
+function longTermStatus(s,R,pFresh,fFresh,fund,now){
+ const k=profile(s),v=s.valuation||{},intel=s.intelligence||{};
+ if(['crypto','etf','financial'].includes(k))return 'not_applicable';
+ if(s.filingAudit?.status==='conflict')return 'conflict';
+ if(!pFresh||!fFresh)return 'stale';
+ if(!fund||!finite(intel.score)||intel.score<R.minLongScore||!finite(intel.coverage)||intel.coverage<R.minLongCoverage)return 'quality';
+ if(v.version!==1||v.status!=='verified_basis'||v.currency!==(s.pcur||s.cur)||k!=='reit'&&s.filingAudit?.status!=='verified')return 'unverified_value';
+ const age=(Date.parse(new Date(now*1000).toISOString().slice(0,10))-Date.parse(v.asOf))/86400000;
+ if(!(age>=0&&age<3)||!finite(v.entryMax)||v.entryMax<=0||!finite(s.px)||s.px<=0)return 'unverified_value';
+ return s.px<=v.entryMax?'candidate':'watch';
+}
 function evalS(s,R,now=Date.now()/1000){
  const t=tech(s),st=status(t,R),lv=levels(t,st,R),px=finite(s.px)?s.px:t.last,rr=actualRR(lv,px),pFresh=priceFresh(s,now),fFresh=fundFresh(s,now);
  const timing=pFresh&&st==='turn'&&rr!=null&&px>=lv.entry&&rr>=R.minActualRR&&confirmTech(s,R);
  const k=profile(s),intel=s.intelligence||{},quality=qualityReady(s,R);
- if(k==='crypto'||k==='etf')return {L:[{lab:k==='crypto'?'คริปโต: สัญญาณราคาเท่านั้น':'ETF: แสดงราคาประกอบ ไม่ใช้เกณฑ์งบบริษัท',val:'',pass:null}],pass:0,app:0,unknown:0,fund:false,score:0,st,t,lv,px,rr,pFresh,fFresh,timing,ready:k==='crypto'&&timing,crypto:k==='crypto',etf:k==='etf',quality:false,intelligence:intel};
+ if(k==='crypto'||k==='etf')return {L:[{lab:k==='crypto'?'คริปโต: สัญญาณราคาเท่านั้น':'ETF: แสดงราคาประกอบ ไม่ใช้เกณฑ์งบบริษัท',val:'',pass:null}],pass:0,app:0,unknown:0,fund:false,score:0,st,t,lv,px,rr,pFresh,fFresh,timing,ready:k==='crypto'&&timing,crypto:k==='crypto',etf:k==='etf',quality:false,intelligence:intel,longTerm:"not_applicable"};
  const L=checks(s,R);let pass=0,unknown=0;
  for(const c of L){if(c.pass==null)unknown++;else if(c.pass===true)pass++}
- const app=L.length,fund=app>1&&pass===app&&fFresh;
- return {L,pass,app,unknown,fund,score:app?Math.round(100*pass/app):0,st,t,lv,px,rr,pFresh,fFresh,timing,quality,intelligence:intel,ready:fund&&quality&&timing}}
+ const app=L.length,fund=app>1&&pass===app&&fFresh&&s.filingAudit?.status!=='conflict';
+ return {L,pass,app,unknown,fund,score:app?Math.round(100*pass/app):0,st,t,lv,px,rr,pFresh,fFresh,timing,quality,intelligence:intel,ready:fund&&quality&&timing,longTerm:longTermStatus(s,R,pFresh,fFresh,fund,now)}}
 function regionOf(sym){if(/-USDT?$/.test(sym))return 'cr';const m=/\.([A-Z]+)$/.exec(sym);return m?SUF[m[1]]||'ot':'us'}
 
 /* ---------- render ---------- */
@@ -638,8 +657,10 @@ function compute(){const R=state.rules;rows=DATA.stocks.filter(s=>s.c&&s.c.lengt
 function inFilter(x,useSeg=true){return (!useSeg||state.seg==='all'||x.s.seg===state.seg)&&(state.reg==='all'||x.reg===state.reg)}
 function matchQ(x){const q=state.q.trim().toLowerCase().replace(/\s+/g,' ');if(!q)return true;const sym=x.s.s.toLowerCase(),base=sym.replace(/\.(bk|hk|ss|sz)$/,'').replace(/-usdt?$/,''),nm=(x.s.n||'').toLowerCase(),sh=(typeof shortName==='function'?shortName(x.s.s):'').toLowerCase();
  return sym.includes(q)||base.replace(/^0+/,'')===q.replace(/^0+/,'')||nm.includes(q)||sh.includes(q)}
-function viewOk(x){const e=x.e,crypto=e.crypto&&state.seg==='crypto';if(state.view==='pick')return e.etf&&state.seg==='etf'||e.ready&&(!e.crypto||crypto);if(state.view==='watch')return (e.fund||crypto||(e.etf&&state.seg==='etf'))&&!e.ready;if(state.view==='near')return (e.fund||crypto)&&e.st==='near';if(state.view==='fund')return e.fund;if(state.view==='fav')return FAV.has(x.s.s);return true}
+function viewOk(x){const e=x.e,crypto=e.crypto&&state.seg==='crypto';if(state.view==='long')return ['candidate','watch'].includes(e.longTerm);if(state.view==='pick')return e.etf&&state.seg==='etf'||e.ready&&(!e.crypto||crypto);if(state.view==='watch')return (e.fund||crypto||(e.etf&&state.seg==='etf'))&&!e.ready;if(state.view==='near')return (e.fund||crypto)&&e.st==='near';if(state.view==='fund')return e.fund;if(state.view==='fav')return FAV.has(x.s.s);return true}
 function sorter(){const k=state.sort;return(a,b)=>{
+ if(state.view==='long'&&(a.e.longTerm==='candidate')!==(b.e.longTerm==='candidate'))return a.e.longTerm==='candidate'?-1:1;
+ if(k==='value')return (b.s.valuation?.discountToBase??-99)-(a.s.valuation?.discountToBase??-99);
  if(k==='dividend')return (b.e.intelligence.dividendYield??-1)-(a.e.intelligence.dividendYield??-1);
  if(k==='coverage')return (b.e.intelligence.coverage??0)-(a.e.intelligence.coverage??0);
  if(k==='dd')return a.e.t.dd-b.e.t.dd;
@@ -659,15 +680,17 @@ const shortName=sym=>{const b=sym.replace(/\.(HK|SS|SZ|BK)$/,'');return SHORT[b]
 function posBar(t,v){if(v.entry==null&&v.wait==null)return '<p class=note>ยังไม่มีแผนราคาที่ใช้ได้</p>';if(v.entry==null){const r=Math.max(0,Math.min(1,(t.hi-t.last)/(t.hi-v.wait||1)));return `<div class="pos" title="ระยะที่ราคาลงมาเทียบกับจุดที่รอ"><span class="tr"><i class="fill" style="width:${(r*100).toFixed(0)}%"></i></span><span class="pl2">ลงมาแล้ว ${(r*100).toFixed(0)}% ของระยะที่รอ</span></div>`}
  const lo=v.stop,hi=v.tp2,sp=hi-lo||1,P=x=>Math.max(0,Math.min(100,(x-lo)/sp*100));
  return `<div class="pos" title="ราคาตอนนี้อยู่ระหว่างจุดตัดขาดทุนกับเป้าหมายที่สอง"><span class="tr"><i class="seg1" style="width:${P(v.entry)}%"></i><i class="mk" style="left:${P(v.entry)}%"></i><i class="mk t" style="left:${P(v.tp1)}%"></i><i class="dot" style="left:${P(t.last)}%"></i></span><span class="lb"><span>SL ${fp(v.stop)}</span><span>เข้า ${fp(v.entry)}</span><span>TP1 ${fp(v.tp1)}</span><span>TP2 ${fp(v.tp2)}</span></span></div>`}
+const longLabel=k=>({candidate:'ถึงโซนเฝ้าดูถือยาว',watch:'พื้นฐานผ่าน · รอราคาที่เหมาะ',quality:'ยังไม่ผ่านคุณภาพ/ข้อมูล',unverified_value:'ยังไม่มีมูลค่าที่ตรวจสอบได้',conflict:'งบขัดแย้ง · งดสัญญาณ',stale:'ข้อมูลเก่า',not_applicable:'ไม่ใช้โมเดลถือยาว'})[k]||'ยังไม่มีข้อมูล';
+function longLine(s,e){const v=s.valuation||{};return `<p class="note"><b>ถือยาว:</b> ${esc(longLabel(e.longTerm))}${finite(v.entryMax)&&v.status==='verified_basis'?' · เพดานเฝ้าดู '+fp(v.entryMax)+' '+esc(v.currency||''):''}</p>`;}
 function card(x,i){const s=x.s,e=x.e,t=e.t,p=peOf(s),b=isBank(s),c=s.c,n=c.length,d1=n>1?c[n-1]/c[n-2]-1:0,v=e.lv,fav=FAV.has(s.s);
  const base=s.s.replace(/\..*$/,'').replace(/-USDT?$/,''),ini=esc((/^\d+$/.test(base)?shortName(s.s).replace(/[^A-Za-z]/g,''):base).slice(0,4).toUpperCase()||base.slice(-4));
  return `<article class="card" data-s="${esc(s.s)}" tabindex="0" role="button" style="--i:${Math.min(i||0,12)}">
   <div class="ch"><span class="av" style="background:${SEGC[s.seg]||'#64748b'}">${ini}</span><span class="nm"><b>${esc(s.n||s.s)}</b><span class="sub">${esc(s.s)}${/^\d/.test(s.s)?' · '+esc(shortName(s.s)):''} · ${esc(REGN[x.reg]||'')}</span></span><span class="px"><b title="ราคาที่ตรวจพบล่าสุด">${fp(e.px)}</b><small>${esc(s.pcur||s.cur||'')}</small><span class="dc ${d1>=0?'up':'dn'}">${(d1>=0?'+':'')+(d1*100).toFixed(2)}%</span></span><button class="star${fav?' on':''}" data-star="${esc(s.s)}" aria-pressed="${fav}" aria-label="เก็บเป็นหุ้นโปรด"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg></button></div>
   <div class="sp st-${e.st}">${spark(c)}</div>
-  <div class="mid"><span class="badge st-${e.st}">${e.ready?ST[e.st]:e.st==='turn'?'กลับตัว / ยังไม่ผ่านเงื่อนไขเข้าซื้อ':ST[e.st]}</span><span class="sub">${esc(SEGN[s.seg]||s.seg)}</span><span class="ring" style="--p:${e.score}" title="เกณฑ์พื้นฐานที่ผ่าน"><b>${e.crypto||e.etf?'ราคา':e.pass+'/'+e.app}</b></span></div>
-  <div class="kv"><div>ลงจากยอด<b>${pct(t.dd)}</b></div><div>RSI<b>${num(t.rsi,0)}</b></div>${e.crypto||e.etf?`<div>สูงสุด 1 ปี<b>${fp(t.hi)}</b></div><div>เด้งจากต่ำสุด<b>${pct(t.bounce,1)}</b></div>`:`<div>ROE<b>${pct(s.roe)}</b></div><div>${b?'P/B':'P/E'}<b>${b?num(s.pb,2):num(p,1)}</b></div>`}</div>
-  ${e.crypto||e.etf?'<p class="note">ประเมินราคาเท่านั้น ไม่ใช้คะแนนหุ้น</p>':`<div class="kv"><div>คะแนนระยะยาว<b>${finite(e.intelligence.score)?num(e.intelligence.score,0)+'/100':'–'}</b></div><div>ข้อมูลครบ<b>${num(e.intelligence.coverage??0,0)}%</b></div><div>ปันผล TTM<b>${pct(e.intelligence.dividendYield,2)}</b></div><div>R/R ณ ราคา<b>${num(e.rr,2)}</b></div></div>`}
-  ${!e.pFresh?'<p class="note" style="color:var(--red)">ราคาเก่าหรือยังไม่ยืนยันเวลาอัปเดต</p>':''}${!e.crypto&&!e.etf&&(!e.fFresh||e.unknown)?'<p class="note">ข้อมูลพื้นฐานไม่ครบ/เก่า — ยังไม่ผ่านเกณฑ์</p>':''}${posBar(t,v)}
+  <div class="mid"><span class="badge st-${state.view==='long'?(e.longTerm==='candidate'?'turn':'near'):e.st}">${state.view==='long'?longLabel(e.longTerm):e.ready?ST[e.st]:e.st==='turn'?'กลับตัว / ยังไม่ผ่านเงื่อนไขเทรด':ST[e.st]}</span><span class="sub">${esc(SEGN[s.seg]||s.seg)}</span><span class="ring" style="--p:${e.score}" title="เกณฑ์พื้นฐานที่ผ่าน"><b>${e.crypto||e.etf?'ราคา':e.pass+'/'+e.app}</b></span></div>
+  ${state.view==='long'?`<div class="kv"><div>มูลค่าฐาน<b>${fp(s.valuation?.mid)}</b></div><div>เพดานเฝ้าดู<b>${fp(s.valuation?.entryMax)}</b></div><div>ROE<b>${pct(s.roe)}</b></div><div>ส่วนลดฐาน<b>${pct(s.valuation?.discountToBase,1)}</b></div></div>`:`<div class="kv"><div>ลงจากยอด<b>${pct(t.dd)}</b></div><div>RSI<b>${num(t.rsi,0)}</b></div>${e.crypto||e.etf?`<div>สูงสุด 1 ปี<b>${fp(t.hi)}</b></div><div>เด้งจากต่ำสุด<b>${pct(t.bounce,1)}</b></div>`:`<div>ROE<b>${pct(s.roe)}</b></div><div>${b?'P/B':'P/E'}<b>${b?num(s.pb,2):num(p,1)}</b></div>`}</div>`}
+  ${e.crypto||e.etf?'<p class="note">ประเมินราคาเท่านั้น ไม่ใช้คะแนนหุ้น</p>':`<div class="kv"><div>คะแนนระยะยาว<b>${finite(e.intelligence.score)?num(e.intelligence.score,0)+'/100':'–'}</b></div><div>ข้อมูลครบ<b>${num(e.intelligence.coverage??0,0)}%</b></div><div>ปันผล TTM<b>${pct(e.intelligence.dividendYield,2)}</b></div><div>${state.view==='long'?'ฐานมูลค่า':'R/R ณ ราคา'}<b>${state.view==='long'?esc(s.valuation?.basis||'–'):num(e.rr,2)}</b></div></div>`}
+  ${!e.pFresh?'<p class="note" style="color:var(--red)">ราคาเก่าหรือยังไม่ยืนยันเวลาอัปเดต</p>':''}${!e.crypto&&!e.etf&&(!e.fFresh||e.unknown)?'<p class="note">ข้อมูลพื้นฐานไม่ครบ/เก่า — ยังไม่ผ่านเกณฑ์</p>':''}${longLine(s,e)}${state.view==='long'?'':posBar(t,v)}
  </article>`}
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
 function countTo(id,n){const el=$(id),from=+el.dataset.n||0;el.dataset.n=n;if(RM.matches||from===n){el.textContent=n;return}const t0=performance.now(),d=600;
@@ -686,9 +709,9 @@ function toggleFav0(sym,btn){FAV.has(sym)?FAV.delete(sym):FAV.add(sym);ls.set('s
 function render(){
  const segRows=rows.filter(x=>inFilter(x));
  const pick=segRows.filter(x=>x.e.ready&&(!x.e.crypto||state.seg==='crypto')).length,near=segRows.filter(x=>x.e.fund&&x.e.st==='near').length,fund=segRows.filter(x=>x.e.fund).length;
- countTo('fPick',pick);countTo('fNear',near);countTo('fFund',fund);countTo('fAll',segRows.length);renderPulse();
+ countTo('fPick',pick);const nLong=segRows.filter(x=>x.e.longTerm==='candidate').length;countTo('fLong',nLong);countTo('fFund',fund);countTo('fAll',segRows.length);renderPulse();
  const where=(state.seg==='all'?'':'กลุ่ม'+SEGN[state.seg])+(state.reg==='all'?'':(state.seg==='all'?'':' ')+'ใน'+REGN[state.reg]);
- $('head').textContent=state.seg==='etf'?'ETF — ติดตามราคา ไม่ใช่หุ้นที่ผ่านเกณฑ์พื้นฐาน':pick?`${pick} ${state.seg==='crypto'?'คริปโตส่งสัญญาณราคา':'หุ้นผ่านพื้นฐานและสัญญาณราคา'}${where?' '+where:''}`:fund?`ยังไม่มีตัวที่เริ่มกลับตัว ${fund} หุ้นพื้นฐานดีกำลังรอจุดเข้า${where?' '+where:''}`:`ยังไม่มีหุ้นที่ผ่านเกณฑ์พื้นฐาน${where?' '+where:''}`;
+ $('head').textContent=state.view==='long'? nLong+' หุ้นถึงโซนเฝ้าดูถือยาว':state.seg==='etf'?'ETF — ติดตามราคา ไม่ใช่หุ้นที่ผ่านเกณฑ์พื้นฐาน':pick?`${pick} ${state.seg==='crypto'?'คริปโตส่งสัญญาณราคา':'หุ้นผ่านพื้นฐานและสัญญาณราคา'}${where?' '+where:''}`:fund?`ยังไม่มีตัวที่เริ่มกลับตัว ${fund} หุ้นพื้นฐานดีกำลังรอจุดเข้า${where?' '+where:''}`:`ยังไม่มีหุ้นที่ผ่านเกณฑ์พื้นฐาน${where?' '+where:''}`;
  // chips
  $('segChips').innerHTML=SEG.map(([k,t])=>{const n=k==='all'?rows.filter(x=>inFilter(x,false)&&x.e.fund&&x.e.ready).length:rows.filter(x=>x.s.seg===k&&inFilter(x,false)&&x.e.fund&&x.e.ready).length;
   return `<button class="chip" data-seg="${k}" aria-pressed="${state.seg===k}" title="${t}">${SEGS[k]||t}${n?`<small>${n}</small>`:''}</button>`}).join('');
@@ -697,9 +720,9 @@ function render(){
  const searching=!!state.q.trim();
  const list=(searching?rows.filter(x=>state.reg==='all'||x.reg===state.reg).filter(matchQ):segRows.filter(viewOk)).sort(sorter());
  $('pulse').classList.toggle('hide',searching);
- const vn={pick:state.seg==='etf'?'ETF สำหรับติดตามราคาเท่านั้น':'หุ้นที่ผ่านข้อมูลพื้นฐานทั้งหมด ราคาและ R/R ยังอยู่ในเกณฑ์ (คริปโตดูเฉพาะกลุ่มคริปโต)',watch:'หุ้นที่ผ่านเกณฑ์พื้นฐาน แต่ราคายังลงอยู่หรือแค่ใกล้จุดกลับตัว เก็บไว้ติดตาม',all:'หุ้นทุกตัวในกลุ่มนี้ แตะการ์ดเพื่อดูว่าผ่านหรือไม่ผ่านข้อไหน',near:'หุ้นที่ผ่านเกณฑ์พื้นฐาน และราคาใกล้จุดกลับตัว รอให้ผ่านจุดเข้าก่อน',fund:'หุ้นที่ผ่านเกณฑ์พื้นฐานทุกข้อ ไม่ว่าราคาจะอยู่ตรงไหน',fav:'หุ้นที่คุณกดดาวเก็บไว้ จำไว้ในเครื่องนี้'}[state.view];
+ const vn={long:'หุ้นที่ผ่านเกณฑ์คุณภาพ ข้อมูลที่ตรวจงบได้ และช่วงมูลค่าระยะยาว แยกจาก RSI/จุดตัดขาดทุนของเทรด',pick:state.seg==='etf'?'ETF สำหรับติดตามราคาเท่านั้น':'หุ้นที่ผ่านข้อมูลพื้นฐานทั้งหมด ราคาและ R/R ยังอยู่ในเกณฑ์ (คริปโตดูเฉพาะกลุ่มคริปโต)',watch:'หุ้นที่ผ่านเกณฑ์พื้นฐาน แต่ราคายังลงอยู่หรือแค่ใกล้จุดกลับตัว เก็บไว้ติดตาม',all:'หุ้นทุกตัวในกลุ่มนี้ แตะการ์ดเพื่อดูว่าผ่านหรือไม่ผ่านข้อไหน',near:'หุ้นที่ผ่านเกณฑ์พื้นฐาน และราคาใกล้จุดกลับตัว รอให้ผ่านจุดเข้าก่อน',fund:'หุ้นที่ผ่านเกณฑ์พื้นฐานทุกข้อ ไม่ว่าราคาจะอยู่ตรงไหน',fav:'หุ้นที่คุณกดดาวเก็บไว้ จำไว้ในเครื่องนี้'}[state.view];
  $('viewNote').textContent=searching?`ผลการค้นหา "${state.q.trim()}" ในทุกกลุ่ม${state.reg==='all'?'':' ('+REGN[state.reg]+')'} (${list.length} ตัว)`:`${vn} (${list.length} ตัว)`;
- $('list').innerHTML=list.length?list.slice(0,state.shown).map((x,i)=>card(x,i)).join(''):`<div class="empty">${state.view==='pick'?'ตอนนี้ยังไม่มีหุ้นที่เข้าเกณฑ์ครบในกลุ่มนี้ ลองดูแท็บ "รอจุดเข้า" หรือผ่อนเกณฑ์ที่ปุ่ม "ปรับเกณฑ์"':'ไม่พบหุ้นตามเงื่อนไขนี้'}</div>`;
+ $('list').innerHTML=list.length?list.slice(0,state.shown).map((x,i)=>card(x,i)).join(''):`<div class="empty">${state.view==='pick'?'ยังไม่มีสัญญาณเทรดครบเงื่อนไข':state.view==='long'?'ยังไม่มีหุ้นที่ข้อมูลและมูลค่าผ่านเกณฑ์ถือยาว ลองดูทั้งหมดเพื่ออ่านเหตุผล':'ไม่พบหุ้นตามเงื่อนไขนี้'}</div>`;
  $('more').classList.toggle('hide',list.length<=state.shown);
  // segment bars
  const bars=SEG.slice(1).map(([k,t])=>{const g=rows.filter(x=>x.s.seg===k&&inFilter(x,false));const n=g.length||1;
@@ -710,12 +733,17 @@ function render(){
 function renderSignals(){const sg=DATA.signals;const box=$('sigSec');
  if(DATA.schemaVersion!==2||!sg||(!(sg.active||[]).length&&!(sg.log||[]).length)){box.classList.add('hide');return}
  box.classList.remove('hide');const act=sg.active||[];
- $('sigNote').textContent=`สัญญาณจำลองจากราคาที่ตรวจพบ (ไม่ใช่การซื้อหรือขายจริง) ตรวจล่าสุด ${sg.checkedAt||'–'} ตอนนี้ติดตาม ${act.length} ตัว`;
+ $('sigNote').textContent=`สัญญาณเทรดจำลองจากราคาที่ตรวจพบ (ไม่ใช่การซื้อหรือขายจริง) ตรวจล่าสุด ${sg.checkedAt||'–'} ตอนนี้ติดตาม ${act.length} ตัว`;
  const byS=Object.fromEntries(DATA.stocks.map(x=>[x.s,x]));
  $('sigRows').innerHTML=act.length?act.map(a=>{const st=byS[a.s],now=st&&priceFresh(st)&&finite(st.px)?st.px:a.last,g=now/a.entry-1;
   return `<tr><td class="name"><button class="linkish" data-s="${esc(a.s)}">${esc(a.n||a.s)}</button><br><small class="sub">${esc(a.s)}${(a.hit||[]).includes('tp1')?' · ถึง TP1 แล้ว':''}</small></td><td>${esc((a.at||'').slice(0,10))}</td><td>${fp(a.entry)}</td><td style="color:${g>=0?'var(--green)':'var(--red)'}">${fp(now)} (${(g*100>=0?'+':'')+(g*100).toFixed(1)}%)</td><td>${fp(a.stop)}</td><td>${fp(a.tp1)}</td><td>${fp(a.tp2)}</td></tr>`}).join(''):'<tr><td class="name" colspan="7">ตอนนี้ยังไม่มีหุ้นที่กำลังติดตาม</td></tr>';
  $('sigLog').innerHTML=(sg.log||[]).slice(0,10).map(l=>`<li><b>${esc(l.t)}</b> ${esc(l.m)}<small>${esc(l.at)}</small></li>`).join('')||'<li>ยังไม่มีการแจ้งเตือน</li>'}
 function btPct(v){return finite(v)?(100*v).toFixed(1)+'%':'–'}
+function validationBlock(v){
+ if(!v||v.status!=='available')return '<h3 class="sec">Walk-forward (out-of-sample)</h3><p class="note">ยังไม่มีผลจาก OHLC จริงเพียงพอ ไม่เปลี่ยนเกณฑ์อัตโนมัติ</p>';
+ const row=(label,m)=>`<tr><td class="name">${esc(label)}</td><td>${num(m.symbols,0)}</td><td>${num(m.trades,0)}</td><td>${btPct(m.earlyStopRate)}</td><td>${btPct(m.meanReturn)}</td><td>${btPct(m.avgTrade)}</td><td>${btPct(m.exposure)}</td><td>${btPct(m.meanBenchmark)}</td></tr>`;
+ return `<h3 class="sec">Walk-forward · ช่วงทดสอบที่ไม่ใช้เลือกเกณฑ์</h3><p class="note">ฝึก 365 วัน / ทดสอบ 182 วันต่อรอบ เลือกจาก train เท่านั้น; จำนวนเป็นหุ้น-ช่วง ไม่ใช่พอร์ตจริง · ${esc(v.asOf)} · เทียบกับเกณฑ์เดิม ไม่เปลี่ยนสัญญาณจริงอัตโนมัติ</p><div class="scroll"><table class="sig"><thead><tr><th>วิธี</th><th>หุ้น-ช่วง</th><th>รายการ</th><th>Stop เร็ว</th><th>เฉลี่ยต่อหุ้น-ช่วง</th><th>เฉลี่ยต่อรายการ</th><th>Exposure</th><th>Benchmark เฉลี่ย</th></tr></thead><tbody>${row('Baseline',v.baseline)}${row('เลือกจาก Train',v.selected)}${(v.markets||[]).map(m=>row(m.market+' · baseline',m.baseline)+row(m.market+' · train selected',m.selected)).join('')}</tbody></table></div><p class="note">Stop เร็ว = ขาดทุนจาก stop/gap ภายใน 10 sessions; ราคาเท่านั้น ไม่รวมปันผล ภาษี FX หรือ survivorship bias. ช่วงย่อยเริ่มด้วยเงินสดและสิ้นสุด mark-to-market; benchmark ลงทุนเต็มเวลา</p><details class="rg"><summary>ผลแยกแต่ละช่วง</summary>${(v.folds||[]).map(f=>`<p class="note">${esc(f.trainStart)} → ${esc(f.testStart)} | test ถึง ${esc(f.testEndExclusive)} (ไม่รวมวันสิ้นสุด) · แบบ ${esc(f.selected)} · ${btPct(f.testBaseline.medianReturn)} → ${btPct(f.testSelected.medianReturn)}</p>`).join('')}</details>`;
+}
 function renderBacktest(){
  const b=DATA.backtest,el=$('btBody'),tag=$('btShort');
  if(!b||b.version!==1){tag.textContent='ยังไม่มีข้อมูลจริง';el.textContent='ต้องดึง OHLC ย้อนหลังแล้วรันระบบก่อน ระบบจะไม่สร้างผลทดสอบสมมติแทน';return}
@@ -727,6 +755,7 @@ function renderBacktest(){
  <p class="note">${same?'ใช้เกณฑ์เดียวกับหน้าจอ':'⚠ ผลนี้ใช้เกณฑ์ที่บันทึกบนเซิร์ฟเวอร์ ไม่ใช่เกณฑ์ที่คุณเพิ่งปรับในเครื่อง'} · ไม่มีการใช้พื้นฐานปัจจุบันไปคัดหุ้นย้อนหลัง</p>
  <div class="scroll"><table class="sig"><thead><tr><th class="name">ตลาด/จำนวน</th><th>ปิดสัญญาณ</th><th>Win rate</th><th>Median กลยุทธ์</th><th>Median ถือหุ้นเดิม</th><th>Benchmark (มีข้อมูล)</th><th>Median ส่วนต่าง</th><th>Median Max DD</th></tr></thead><tbody>${rows||'<tr><td colspan="8">ยังไม่มีผลที่ใช้ได้</td></tr>'}</tbody></table></div>
  <p class="note">Median รายหุ้นไม่ใช่ผลตอบแทนของพอร์ตจริง; ราคาไม่รวมปันผลหรือ FX และใช้รายชื่อหุ้นปัจจุบัน (survivorship bias). สัญญาณปิดวันก่อนหน้า ซื้อจำลองเปิดวันถัดไปเมื่อ R/R ผ่าน; gap ใช้ราคาเปิด, หาก stop/target ชนวันเดียวกันให้ stop ก่อน; วัด drawdown จากราคาปิด</p>
+ ${validationBlock(b.validation)}
  <h3 class="sec">Forward test: ระบบพื้นฐาน + เทคนิคจริง</h3>
  <p class="note">บันทึกสัญญาณจากข้อมูลที่ทราบ ณ เวลาจริงเท่านั้น เริ่ม ${f.startedAt?new Date(f.startedAt*1000).toLocaleDateString('th-TH'):'ยังไม่เริ่ม'} · บันทึก ${num(f.recordedSignals??0,0)} สัญญาณ · ปิดจำลอง ${num(f.closedTrades??0,0)} รายการ · ยังไม่ใช่หลักฐานประสิทธิภาพจนกว่าจะมีข้อมูลสะสมเพียงพอ</p>`;
 }
@@ -748,6 +777,18 @@ function dataInfo(){
  $('dataInfo').textContent=demo?'ตอนนี้แสดงข้อมูลตัวอย่างของบริษัทสมมติ เพื่อให้เห็นว่าแอปทำงานอย่างไร โหลดไฟล์ stocks.json จาก Mac เพื่อดูหุ้นจริง':`ใช้ข้อมูลจริง ${DATA.stocks.length} หุ้น ดึงเมื่อ ${DATA.builtAt||'–'} ราคาปิดยืนยันล่าสุดวันที่ ${fmtDay(DATA.lastPriceDay)} (${SRC==='file'?'จากไฟล์ที่โหลดไว้ในเครื่องนี้':location.protocol==='file:'?'จากโฟลเดอร์แอปบน Mac':'เว็บตั้งรอบตรวจทุก 15 นาทีช่วงตลาดเปิด (อาจล่าช้า)'})`}
 
 /* ---------- detail ---------- */
+function valuationBlock(s){
+ const v=s.valuation||{},cur=esc(v.currency||s.pcur||s.cur||'');
+ const reasons={different_asset_model:'ต้องใช้โมเดลเฉพาะสินทรัพย์',filing_conflict:'ข้อมูลงบขัดแย้ง',currency_or_price:'สกุลเงิน/ราคาไม่ตรง',missing_positive_per_share_basis:'ยังไม่มีฐานกำไร/มูลค่าต่อหุ้นที่ใช้ได้',missing_growth_basis:'ไม่มีฐานการเติบโต',insufficient_comparable_peers:'หุ้นเทียบเคียงไม่ถึง 4 ตัว'};
+ if(!v.scenarios?.length)return `<h3 class="sec">ช่วงมูลค่าลงทุน 5 ปี</h3><p class="note">ยังประเมินไม่ได้ · ${esc(reasons[v.reason]||'ยังไม่มีข้อมูลจากระบบใหม่')}</p>`;
+ return `<h3 class="sec">ช่วงมูลค่าลงทุน 5 ปี (scenario)</h3><div class="fgrid"><div class="kvl"><span>ระมัดระวัง</span><b>${fp(v.low)} ${cur}</b></div><div class="kvl"><span>กรณีฐาน</span><b>${fp(v.mid)} ${cur}</b></div><div class="kvl"><span>กรณีดี</span><b>${fp(v.high)} ${cur}</b></div><div class="kvl"><span>เพดานราคาเฝ้าดู (ส่วนเผื่อ 20%)</span><b>${fp(v.entryMax)} ${cur}</b></div></div><p class="note">${v.status==='verified_basis'?'ฐานต่อหุ้นจากแหล่งตรวจแล้ว':'เบื้องต้น: ฐานต่อหุ้นยังไม่ยืนยันจากงบ'} · ${esc(v.basis)} · peer median ${num(v.peerMedian,2)} (${num(v.peerCount,0)} ตัว) · ส่วนลดกับกรณีฐาน ${pct(v.discountToBase,1)} · ${v.dividendIncluded?'รวมปันผลจำลอง':'ไม่รวมปันผลเพราะข้อมูลไม่ครบ'} · ไม่ใช่ราคาเป้าหมายหรือ DCF ที่ยืนยัน</p><details class="rg"><summary>สมมติฐานและแหล่งข้อมูล</summary><p class="note">ฐานต่อหุ้น ${num(v.perShare,3)} ${cur} · ${esc(v.source||'ไม่ทราบแหล่ง')} · growth จำกัดเพดาน · อัตราคิดลดสมมติ ไม่ใช่ WACC</p><ul class="checks">${v.scenarios.map(x=>`<li><span></span><span>${esc(x.name)} · growth ${pct(x.growth,1)} · exit ${num(x.exitMultiple,2)}×</span><span class="v">r ${pct(x.discount,1)}</span></li>`).join('')}</ul></details>`;
+}
+function filingBlock(s){
+ const a=s.filingAudit||{},names={verified:'เทียบงบแล้ว 3 ปีล่าสุด',partial:'ตรวจได้บางปี',conflict:'ข้อมูลขัดแย้ง — งดสัญญาณ',unverified:'ยังไม่เทียบงบ',not_applicable:'ไม่ใช้'};
+ if(a.status==='not_applicable')return '';
+ const rows=(a.matchedPeriods||[]).map(r=>`<li><span></span><span>${esc(r.filingEnd)} · EPS ${num(r.filingEPS,2)}</span><span class="v">${num(r.filingRevenue,0)}</span></li>`).join('');
+ return `<h3 class="sec">ตรวจสอบงบการเงิน</h3><p class="note">${esc(names[a.status]||'ยังไม่เทียบงบ')} · EPS: ${esc(a.epsSource||'ไม่มีข้อมูล')} ${a.filed?'· วันที่ยื่น '+esc(a.filed):''}</p>${rows?`<ul class="checks">${rows}</ul>`:''}${a.issues?.length?`<p class="note">${esc(a.issues.join(' · '))}</p>`:''}${a.source?`<p class="note">แหล่งงบ: ${esc(a.source)}</p>`:''}`;
+}
 function intelBlock(s,e){
  const x=e.intelligence||{},t=x.technical||{},k=profile(s),m=s.verifiedMetrics||{};
  const metricVal=z=>z.value==null?'ไม่มีข้อมูล':/CAGR|ROE|ROA|ROIC|margin|growth|yield|occupancy|CET1|NPL|payout|positive FCF|repurchases/i.test(z.label)?pct(z.value,1):num(z.value,2);
@@ -776,13 +817,14 @@ function openDetail(sym){const x=rows.find(r=>r.s.s===sym);if(!x)return;const s=
   <div class="sub">${[s.s,s.ex,REGN[x.reg],SEGN[s.seg],s.industry].filter(Boolean).map(esc).join(' · ')}</div>
   <div class="big"><b>${num(e.px,2)}</b><span>${esc(cur||'')}</span><span class="badge st-${e.st}">${ST[e.st]}</span></div>
   <div class="why">${why}</div><p class="note">ราคาปิดที่ใช้ยืนยัน ${fp(t.last)} ถึงวันที่ ${fmtDay(s.d&&s.d[s.d.length-1])} · ราคาที่ตรวจพบ ${fp(e.px)} ${s.qAt?new Date(s.qAt*1000).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'ไม่ทราบเวลา'} ${e.pFresh?'':'⚠ ราคาเก่า'} · ${e.fFresh?'':'ข้อมูลพื้นฐานเก่าหรือยังไม่ยืนยัน'}</p>
-  <h3 class="sec" style="margin-top:6px">แผนราคา</h3>
+  ${longLine(s,e)}
+  <h3 class="sec" style="margin-top:6px">แผนเทรดระยะสั้น (จำลอง)</h3>
   ${planBlock(s,e,t)}
   <div class="chartbox"><svg id="pc" height="230" role="img" aria-label="กราฟราคา 1 ปี"></svg><svg id="rc" height="70" role="img" aria-label="กราฟ RSI"></svg></div>
   <div class="legend"><span><i style="background:var(--ink)"></i>ราคาปิด</span><span><i style="background:var(--blue)"></i>เฉลี่ย 50 วัน</span><span><i style="background:var(--amber)"></i>เฉลี่ย 200 วัน</span><span><i style="background:var(--green)"></i>RSI พร้อมเส้น 30 และ 70</span><span>เส้นประ: จุดเข้า ตัดขาดทุน และเป้าหมาย</span></div>
   <h3 class="sec">${e.crypto||e.etf?'ใช้แค่สัญญาณราคา':`เกณฑ์พื้นฐาน ผ่าน ${e.pass} จาก ${e.app} ข้อ`}</h3>
   <ul class="checks">${e.L.map(c=>`<li><span class="${c.pass==null?'na':c.pass?'ok':'no'}">${c.pass==null?'–':c.pass?'✓':'✗'}</span><span>${esc(c.lab)}</span><span class="v">${esc(c.val)}</span></li>`).join('')}</ul>
-  ${intelBlock(s,e)}\n  ${btDetail(s)}
+  ${filingBlock(s)}${valuationBlock(s)}${intelBlock(s,e)}\n  ${btDetail(s)}
   <h3 class="sec">ตัวเลขสำคัญ</h3>
   <div class="fgrid">${[['P/E ย้อนหลัง',num(s.pe,1)],['P/E คาดการณ์',num(s.fpe,1)],['P/B',num(s.pb,2)],['ปันผล',pct(s.dy,2)],['ROE',pct(s.roe,1)],['ROA',pct(s.roa,1)],['กำไรสุทธิ',pct(s.pm,1)],['กำไรจากดำเนินงาน',pct(s.om,1)],['ยอดขายโต',pct(s.revG,1)],['กำไรโต',pct(s.epsG,1)],['หนี้ต่อทุน',s.de==null?'–':num(s.de,0)+'%'],['สภาพคล่อง',num(s.cr,2)],['มูลค่าตลาด',mcapUsd(s)?'$'+bigN(mcapUsd(s)):'–'],['จุดสูงสุด 1 ปี',num(t.hi,2)],['จุดต่ำสุด 1 ปี',num(t.lo52,2)],['เบต้า',num(s.beta,2)]].map(([k,v])=>`<div class="kvl"><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
   ${s.tgt?`<p class="note" style="margin-top:8px">ราคาเป้าหมายเฉลี่ยของนักวิเคราะห์ ${num(s.tgt,2)} ${esc(cur||'')} จาก ${s.nAn||'?'} ราย (เป็นความเห็นของนักวิเคราะห์ ไม่ใช่การรับประกัน)</p>`:''}
@@ -885,7 +927,7 @@ async function refreshData(quiet){if(busy)return;busy=true;const b=$('refresh');
 function toast(t){let el=$('toast');if(!el){el=document.createElement('div');el.id='toast';el.setAttribute('role','status');document.body.appendChild(el)}el.textContent=t;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),2200)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-lastLoad>5*60*1000&&location.protocol.startsWith('http'))refreshData(true)});
 function start(hot){
- const v=ls.get('ss_view_v1')||{};Object.assign(state,{seg:v.seg||'all',reg:v.reg||'all',view:v.view||'pick',sort:v.sort||'score'},hot&&typeof hot==='object'?{seg:hot.seg??state.seg,reg:hot.reg??state.reg,view:hot.view??state.view,sort:hot.sort??state.sort,q:hot.q??''}:{});
+ const v=ls.get('ss_view_v1')||{};Object.assign(state,{seg:v.seg||'all',reg:v.reg||'all',view:v.view||'long',sort:v.sort||'score'},hot&&typeof hot==='object'?{seg:hot.seg??state.seg,reg:hot.reg??state.reg,view:hot.view??state.view,sort:hot.sort??state.sort,q:hot.q??''}:{});
  if(!SEGN[state.seg])state.seg='all';if(!REGN[state.reg])state.reg='all';
  $('reg').value=state.reg;$('sort').value=state.sort;$('q').value=state.q;
  const saved=ls.get('ss_data_v1');const mac=window.STOCK_DATA;

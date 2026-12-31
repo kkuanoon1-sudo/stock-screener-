@@ -35,5 +35,8 @@
   "minCoverage": 75,
   "confirmVolume": false,
   "minVolumeRatio": 1.2,
-  "confirmMacd": false
+  "confirmMacd": false,
+  "minLongScore": 75,
+  "minLongCoverage": 85,
+  "longTermAlerts": false
 }

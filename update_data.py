@@ -21,6 +21,9 @@ from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 import investment as inv
 import backtest as bt
+import filing_audit as faudit
+import strategy_validation as sv
+import valuation as val
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(HERE, "data")
@@ -263,7 +266,7 @@ TS_FIELDS = ["TotalRevenue", "NetIncome", "NetIncomeCommonStockholders",
              "FreeCashFlow", "OperatingCashFlow", "StockholdersEquity",
              "TotalDebt", "DilutedEPS"]
 TS_EXTRA = ["OperatingIncome", "TaxRateForCalcs", "InvestedCapital", "RepurchaseOfCapitalStock", "IssuanceOfCapitalStock"]
-INTEL_SCHEMA = 1
+INTEL_SCHEMA = 2
 
 
 def fetch_annual_financials(yf, sym):
@@ -362,6 +365,8 @@ def fetch_fundamentals(yf, sym):
         "country": ap.get("country") or "",
         "mcap": raw(pr, "marketCap") or raw(sd, "marketCap"),
         "pe": raw(sd, "trailingPE"),
+        "trailingEps": raw(ks, "trailingEps"),
+        "bookValue": raw(ks, "bookValue"),
         "fpe": raw(sd, "forwardPE") or raw(ks, "forwardPE"),
         "pb": raw(ks, "priceToBook"),
         "ps": raw(sd, "priceToSalesTrailing12Months"),
@@ -545,7 +550,8 @@ DEF_RULES = {"minDrop": 15, "rsiLow": 35, "rsiTurn": 40, "minBounce": 3, "maxBou
              "epsGOn": False, "epsG": 0, "deOn": True, "de": 150, "crOn": False, "cr": 1, "fcfOn": True,
              "histOn": True, "valOn": True, "pe": 30, "pbBank": 2, "mcap": 2, "strict": True,
              "rr": 2, "atrMult": 1, "minActualRR": 1.5, "intelligenceOn": True, "minQualityScore": 70, "minCoverage": 75,
-             "confirmVolume": False, "minVolumeRatio": 1.2, "confirmMacd": False}
+             "confirmVolume": False, "minVolumeRatio": 1.2, "confirmMacd": False,
+             "minLongScore": 75, "minLongCoverage": 85, "longTermAlerts": False}
 RULES_FILE = os.path.join(HERE, "alert_rules.json")
 STATE_FILE = os.path.join(DATA_DIR, "alerts_state.json")
 SETTINGS_FILE = os.path.join(HERE, "alert_settings.txt")
@@ -710,6 +716,8 @@ def hist_ok(s):
 
 
 def fund_pass(s, R, fx):
+    if (s.get("filingAudit") or {}).get("status") == "conflict":
+        return False
     if s.get("seg") == "crypto":
         return True  # คริปโตไม่มีพื้นฐานให้ตรวจ ใช้แค่จุดกลับตัวของราคา
     if inv.regime(s) == "etf":
@@ -776,7 +784,7 @@ RULE_BOUNDS = {"minDrop": (0,95), "rsiLow": (0,100), "rsiTurn": (0,100), "minBou
                "maxBounce": (0,100), "maxSlope": (0,100), "roe": (-100,200), "roeBank": (-100,200),
                "pm": (-100,100), "revG": (-100,1000), "epsG": (-100,1000), "de": (0,10000),
                "cr": (0,100), "pe": (0.01,1000), "pbBank": (0.01,100), "mcap": (0,100000),
-               "rr": (.1,20), "atrMult": (0,20), "minActualRR": (.1,20), "minQualityScore": (0,100), "minCoverage": (75,100), "minVolumeRatio": (.1,20)}
+               "rr": (.1,20), "atrMult": (0,20), "minActualRR": (.1,20), "minQualityScore": (0,100), "minCoverage": (75,100), "minVolumeRatio": (.1,20), "minLongScore": (70,100), "minLongCoverage": (85,100)}
 
 
 def normalize_rules(user):
@@ -891,7 +899,7 @@ def fp(v):
 
 METRICS_FILE = os.path.join(HERE, "verified_metrics.json")
 
-def enrich_stocks(stocks,fx,asof=None):
+def enrich_stocks(stocks,fx,asof=None,fetch_filings=False):
     asof = asof or datetime.now(timezone.utc).date()
     try:
         with open(METRICS_FILE,encoding="utf-8") as f: manual=json.load(f)
@@ -908,11 +916,21 @@ def enrich_stocks(stocks,fx,asof=None):
             m={}
         if m and m.get("currency") != (s.get("pcur") or s.get("cur")):
             # Per-share values cannot be compared across currencies/ADR ratios.
-            m={k:v for k,v in m.items() if k not in ("affoPerShare","dividendPerShare")}
+            m={k:v for k,v in m.items() if k not in ("affoPerShare","dividendPerShare","bookValuePerShare")}
         s["verifiedMetrics"]=m
-    peers=inv.peer_medians([s for s in stocks if fund_fresh(s)])
+    records=faudit.read(os.path.join(HERE,"verified_filings.json"))
+    if fetch_filings:
+        auto=faudit.automatic_records(stocks,os.path.join(DATA_DIR,"sec_annual_cache.json"),asof)
+        for sym,r in auto.items():
+            if sym not in records or r["filed"]>records[sym]["filed"]:records[sym]=r
+    for s in stocks:
+        s["filingAudit"]=faudit.audit(s,records,asof)
+    peers=inv.peer_medians([s for s in stocks if fund_fresh(s) and (s.get("filingAudit") or {}).get("status")!="conflict"])
     for s in stocks:
         s["intelligence"]=inv.evaluate(s,fx,peers,asof)
+    vg=val.peer_groups([s for s in stocks if fund_fresh(s)])
+    for s in stocks:
+        s["valuation"]=val.estimate(s,vg,asof)
 
 
 def intelligence_ready(s,R):
@@ -930,6 +948,44 @@ def confirm_technical(s,R):
             not R["confirmMacd"] or (finite(t.get("macd")) and finite(t.get("macdSignal")) and t["macd"]>t["macdSignal"]))
 
 
+def long_term_status(s,R,fx,now=None):
+    """Independent research watch state, never a trade, stop, or portfolio instruction."""
+    now=time.time() if now is None else now
+    k=inv.regime(s);v=s.get("valuation") or {};intel=s.get("intelligence") or {}
+    if k in ("crypto","etf","financial"):return "not_applicable"
+    if (s.get("filingAudit") or {}).get("status")=="conflict":return "conflict"
+    if not price_fresh(s,now) or not fund_fresh(s,now):return "stale"
+    if not fund_pass(s,R,fx) or not (finite(intel.get("score")) and intel["score"]>=R["minLongScore"] and finite(intel.get("coverage")) and intel["coverage"]>=R["minLongCoverage"]):return "quality"
+    if v.get("version")!=1 or v.get("status")!="verified_basis" or v.get("currency")!=(s.get("pcur") or s.get("cur")):return "unverified_value"
+    if k!="reit" and (s.get("filingAudit") or {}).get("status")!="verified":return "unverified_value"
+    try:age=(datetime.fromtimestamp(now,timezone.utc).date()-datetime.strptime(v["asOf"],"%Y-%m-%d").date()).days
+    except (KeyError,ValueError,TypeError):return "unverified_value"
+    if not 0<=age<3 or not finite(v.get("entryMax")) or v["entryMax"]<=0 or not finite(s.get("px")) or s["px"]<=0:return "unverified_value"
+    return "candidate" if s["px"]<=v["entryMax"] else "watch"
+
+
+def long_term_events(stocks,R,fx,prior,now):
+    """Opt-in, separate state; no pseudo-fill, SL or TP. Cooldown seven calendar days.
+    Preserve last known qualification on stale/missing refresh instead of re-alerting.
+    """
+    if not R.get("longTermAlerts"):return prior,[]
+    today=datetime.fromtimestamp(now,timezone.utc).date()
+    events=[]
+    for s in stocks:
+        sym=s["s"];st=long_term_status(s,R,fx,now)
+        if st in ("stale","unverified_value","not_applicable"):continue
+        old=prior.get(sym,{})
+        try:elapsed=(today-datetime.strptime(old.get("notified",""),"%Y-%m-%d").date()).days
+        except (ValueError,TypeError):elapsed=999
+        new=st=="candidate" and old.get("status")!="candidate" and elapsed>=7
+        notified=today.isoformat() if new else old.get("notified")
+        prior[sym]={"status":st,"notified":notified}
+        if new:
+            v=s["valuation"]
+            events.append(("เฝ้าดูลงทุนระยะยาว (ไม่ใช่คำสั่งซื้อ)",f"{s.get('n') or sym} ({sym}) ราคาอ้างอิง {fp(s['px'])} {v['currency']} ไม่เกินเพดานสมมติ {fp(v['entryMax'])}; คะแนน {s['intelligence']['score']}. ตรวจงบและสมมติฐานก่อนตัดสินใจ"))
+    return prior,events
+
+
 def run_alerts(stocks, fx, R, settings, now=None):
     now = time.time() if now is None else now
     stamp = datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="minutes")
@@ -942,6 +998,7 @@ def run_alerts(stocks, fx, R, settings, now=None):
     active, closed, log = state.get("active", {}), state.get("closed", []), state.get("log", [])
     days = state.get("lastSignalDay", {})
     events = []
+    long_seen,long_events=long_term_events(stocks,R,fx,state.get("longTermSeen",{}),now)
     available = {s["s"]: s for s in stocks}
     # Old signals claimed a hypothetical fill at a historical trigger. Archive rather
     # than mix legacy and new reference-price accounting or silently invent fills.
@@ -1002,7 +1059,7 @@ def run_alerts(stocks, fx, R, settings, now=None):
               "cur": s.get("pcur") or s.get("cur") or "", "simulated": True}
         active[sym] = sg
         days[sym] = day
-        events.append(("พบสัญญาณกลับตัว (ไม่ใช่การซื้อจริง)",
+        events.append(("สัญญาณเทรดกลับตัว (ไม่ใช่การซื้อจริง)",
                        f"{name} ({sym}) {'คริปโต: ราคาเท่านั้น | ' if s.get('seg') == 'crypto' else ''}อ้างอิง {fp(px)} {sg['cur']} | trigger {fp(lv['entry'])} | SL {fp(lv['stop'])} | TP1 {fp(lv['tp1'])} | R/R {r:.2f}"))
     # Missing from a partial refresh is not evidence the user removed a symbol.
     for title, msg in events:
@@ -1011,9 +1068,11 @@ def run_alerts(stocks, fx, R, settings, now=None):
         notify(f"{len(events)} เหตุการณ์สัญญาณจำลอง", " | ".join(f"{a}: {b}" for a,b in events[:8])+" | ดูเหตุการณ์ทั้งหมดในแอป",settings)
     else:
         for title,msg in events:notify(title,msg,settings)
+    for title,msg in long_events:
+        log.insert(0,{"at":stamp,"t":title,"m":msg});notify(title,msg,settings)
     state = {"schemaVersion": DATA_SCHEMA, "started": state.get("started") or stamp,
              "active": active, "closed": closed[:60], "log": log[:80],
-             "lastSignalDay": days, "checkedAt": stamp}
+             "lastSignalDay": days, "longTermSeen": long_seen, "checkedAt": stamp}
     with open(STATE_FILE + ".tmp", "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, allow_nan=False)
     os.replace(STATE_FILE + ".tmp", STATE_FILE)
@@ -1170,6 +1229,7 @@ BACKTEST_CACHE = os.path.join(DATA_DIR,"backtest_cache.json")
 FORWARD_ARCHIVE = os.path.join(DATA_DIR,"forward_archive.json")
 BACKTEST_REPORT = os.path.join(DATA_DIR,"backtest_report.json")
 BENCHMARK_FILE = os.path.join(DATA_DIR,"benchmark_histories.json")
+VALIDATION_FILE = os.path.join(DATA_DIR,"strategy_validation.json")
 
 
 def read_json_file(path):
@@ -1199,7 +1259,7 @@ def update_benchmarks(yf,now):
     return {s:b.get("history") for s,b in bm.items()}
 
 
-def build_backtest(stocks,fx,rules,yf=None,capture=False):
+def build_backtest(stocks,fx,rules,yf=None,capture=False,validate=False):
     now=time.time()
     archive=read_json_file(FORWARD_ARCHIVE)
     if capture:
@@ -1208,6 +1268,16 @@ def build_backtest(stocks,fx,rules,yf=None,capture=False):
     bm=update_benchmarks(yf,now) if yf else {s:b.get("history") for s,b in read_json_file(BENCHMARK_FILE).items()}
     report,cache=bt.report(stocks,bm,rules,read_json_file(BACKTEST_CACHE),archive,now)
     write_json_file(BACKTEST_CACHE,cache)
+    validation=read_json_file(VALIDATION_FILE)
+    today=datetime.fromtimestamp(now,timezone.utc).date()
+    valid=validation.get("version")==sv.VERSION and validation.get("rulesKey")==bt.rules_key(rules)
+    try: validation_age=(today-datetime.strptime(validation.get("asOf",""),"%Y-%m-%d").date()).days
+    except (TypeError,ValueError):validation_age=999
+    if validate and report["tested"] and (not valid or validation.get("status")!="available" or not 0<=validation_age<7):
+        try:
+            validation=sv.report(stocks,bm,rules,today);write_json_file(VALIDATION_FILE,validation);valid=True
+        except Exception as e: print("Strategy validation unavailable:",type(e).__name__,str(e)[:100])
+    report["validation"]=validation if valid else None
     write_json_file(BACKTEST_REPORT,report)
     return report
 
@@ -1218,6 +1288,13 @@ def main():
     alerts_mode = "--alerts" in args
     only = [a.upper() for a in args if not a.startswith("--")]
     os.makedirs(DATA_DIR, exist_ok=True)
+    if "--validate-strategy" in args:
+        stocks=collect(read_tickers(TICKERS_FILE))
+        bm={s:b.get("history") for s,b in read_json_file(BENCHMARK_FILE).items()}
+        result=sv.report(stocks,bm,load_rules(),datetime.now(timezone.utc).date())
+        write_json_file(VALIDATION_FILE,result)
+        print(json.dumps({k:v for k,v in result.items() if k!="folds"},ensure_ascii=False))
+        return 0 if result["status"]=="available" else 2
     try:
         os.remove(NEW_ALERTS_FILE)
     except OSError:
@@ -1300,13 +1377,14 @@ def main():
     with open(INFO_FILE, "w", encoding="utf-8") as f:
         json.dump(info, f)
     rules = load_rules()
-    enrich_stocks(stocks,fx)
+    enrich_stocks(stocks,fx,fetch_filings=True)
     alert_state = run_alerts(stocks, fx, rules, settings) if stocks else None
     try:
-        backtest_report = build_backtest(stocks,fx,rules,yf,capture=True)
+        backtest_report = build_backtest(stocks,fx,rules,yf,capture=True,validate=not quick)
     except Exception as e:
         print(f"Backtest unavailable: {type(e).__name__}: {e}")
         backtest_report = None
+    for s in stocks:s["longTermStatus"]=long_term_status(s,rules,fx)
     last_day = write_outputs(stocks, fx, alert_state, quiet=alerts_mode, rules=rules, backtest_report=backtest_report)
     if not alerts_mode:
         print(f"\nเสร็จแล้ว: มีข้อมูล {len(stocks)} หุ้น (ราคาล่าสุดวันที่ {last_day})")
