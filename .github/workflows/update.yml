@@ -21,6 +21,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       TZ: Asia/Bangkok
@@ -66,7 +67,7 @@ jobs:
         run: |
           mkdir -p _site/data
           cp index.html manifest.webmanifest *.png _site/
-          cp data/data.js data/stocks.json _site/data/ || echo "no data yet"
+          cp data/data.js data/stocks.json _site/data/
           touch _site/.nojekyll
 
       - uses: actions/upload-pages-artifact@v3
@@ -74,6 +75,7 @@ jobs:
           path: _site
 
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     environment:
