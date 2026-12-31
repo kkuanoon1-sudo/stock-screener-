@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 75
     env:
       TZ: Asia/Bangkok
-      RUN_DIRS: p3 p4
+      RUN_DIRS: p4
     steps:
       - uses: actions/checkout@v4
         with: {path: rv}
@@ -45,8 +45,8 @@ jobs:
           done
       - name: Second run of PR 8 (quick 15-minute mode)
         run: |
-          s=$(date +%s); (cd p3 && timeout 300 python -u update_data.py --alerts > ../logs/p3-run2.log 2>&1); e=$?
-          echo "p3 run2 exit $e seconds $(( $(date +%s)-s ))" | tee -a logs/summary.txt
+          s=$(date +%s); (cd p4 && timeout 300 python -u update_data.py --alerts > ../logs/p4-run2.log 2>&1); e=$?
+          echo "p4 run2 exit $e seconds $(( $(date +%s)-s ))" | tee -a logs/summary.txt
       - name: Raw Yahoo diagnostics
         run: python rv/review/diag.py p4 > logs/diag.txt 2>&1 || true
       - name: Analyze
