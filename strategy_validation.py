@@ -7,7 +7,7 @@ from bisect import bisect_right
 import backtest as bt
 from investment import regime,region,technical_confirmation,finite
 
-VERSION=1
+VERSION=2
 VARIANTS=("baseline","macd","macd_volume","two_closes")
 MIN_TRADES=10
 
@@ -55,22 +55,30 @@ def segment(h,start,end,rules,prepared,split_days,min_sessions):
     return bt.simulate(hh,rules,start_day=intday(start),prepared=prepared,split_days=split_days)
 
 def summarise(rows):
-    if not rows:return {"symbols":0,"trades":0,"medianReturn":None,"medianDrawdown":None,"earlyStopRate":None,"winRate":None,"exposure":None,"medianBenchmark":None,"medianExcess":None,"benchmarkCoverage":0}
+    if not rows:return {"symbols":0,"trades":0,"medianReturn":None,"medianDrawdown":None,"meanReturn":None,"meanDrawdown":None,
+                        "avgTrade":None,"symbolsWithTrades":0,"earlyStopRate":None,"winRate":None,"exposure":None,
+                        "medianBenchmark":None,"meanBenchmark":None,"medianExcess":None,"benchmarkCoverage":0}
     n=sum(r["trades"] for r in rows);paired=[r for r in rows if finite(r.get("benchmarkReturn"))]
+    # Most stock-periods have no trade (0%), so medians are usually 0 and hide the result.
+    # Means over all stock-periods behave like an equal-weight basket that holds cash when idle.
     return {"symbols":len(rows),"trades":n,"medianReturn":median(r["return"] for r in rows),
+            "meanReturn":sum(r["return"] for r in rows)/len(rows),"meanDrawdown":sum(r["maxDrawdown"] for r in rows)/len(rows),
+            "avgTrade":sum(r["avgTrade"]*r["trades"] for r in rows if r["trades"])/n if n else None,
+            "symbolsWithTrades":sum(1 for r in rows if r["trades"]),
+            "meanBenchmark":sum(r["benchmarkReturn"] for r in paired)/len(paired) if paired else None,
             "medianDrawdown":median(r["maxDrawdown"] for r in rows),"earlyStopRate":sum(r["earlyStops"] for r in rows)/n if n else None,
             "winRate":sum(r["wins"] for r in rows)/n if n else None,"exposure":sum(r["exposureSessions"] for r in rows)/sum(r["sessions"] for r in rows),
             "medianBenchmark":median(r["benchmarkReturn"] for r in paired) if paired else None,
             "medianExcess":median(r["return"]-r["benchmarkReturn"] for r in paired) if paired else None,"benchmarkCoverage":len(paired)}
 
 def choose(train):
-    """Only training data; predeclared score median return minus 0.5 x median drawdown.
+    """Only training data; predeclared score mean return minus 0.5 x mean drawdown.
     Require a candidate not to worsen early stop rate and enough closed trades.
     If no evidence, retain baseline. Never choose with a holdout metric.
     """
     base=train["baseline"]
     if base["trades"]<MIN_TRADES:return "baseline"
-    def objective(m):return m["medianReturn"]-.5*m["medianDrawdown"]
+    def objective(m):return m["meanReturn"]-.5*m["meanDrawdown"]
     best="baseline"
     for k in VARIANTS[1:]:
         a=train[k]
