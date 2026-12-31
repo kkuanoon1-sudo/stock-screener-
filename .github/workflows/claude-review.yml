@@ -62,7 +62,7 @@ jobs:
         run: |
           python3 - <<'PY' > logs/extra.txt 2>&1 || true
           import json,collections
-          for d in ("q14","q15"):
+          for d in ("q15",):
               D=json.load(open(f"{d}/data/stocks.json")); st=D["stocks"]
               fa=collections.Counter((s.get("filingAudit") or {}).get("status") for s in st)
               print(d,"filingAudit",dict(fa),"size",len(json.dumps(D,separators=(',',':'),ensure_ascii=False)))
@@ -80,7 +80,7 @@ jobs:
               if d in ("q14","q15"):
                   ls=collections.Counter(s.get("longTermStatus") for s in st); print("  longTermStatus",dict(ls))
                   print("  candidates/watch",[(s["s"],s.get("longTermStatus")) for s in st if s.get("longTermStatus") in ("candidate","watch")])
-          for d in ("q14","q15"):
+          for d in ("q15",):
               try:
                   V=json.load(open(f"{d}/data/strategy_validation.json"))
                   print(d,"validation",V.get("status"),"eligible",V.get("eligible"),"baseline",V.get("baseline"),"selected",V.get("selected"))
