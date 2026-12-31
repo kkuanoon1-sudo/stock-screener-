@@ -75,7 +75,7 @@ jobs:
                   print("  valuation",dict(vs),dict(rs))
                   for s in st:
                       v=s.get("valuation") or {}
-                      if v.get("scenarios") and s["s"] in ("NVDA","MSFT","AAPL","GOOGL","0700.HK","PTT.BK","CPALL.BK","KO","JNJ","WMT","AMZN","META"):
+                      if v.get("scenarios") and s["s"] in ("NVDA","MSFT","AAPL","GOOGL","0700.HK","PTT.BK","CPALL.BK","KO","JNJ","WMT","AMZN","META","KBANK.BK","AOT.BK","ADVANC.BK","1299.HK"):
                           print("   ",s["s"],v["status"],"px",s.get("px"),"low/mid/high",round(v["low"],1),round(v["mid"],1),round(v["high"],1),"entryMax",round(v["entryMax"],1),"g",round(v["growthInput"],3),"peerPE",round(v["peerMedian"],1),"n",v["peerCount"],"eps",v["perShare"])
               if d in ("q14","q15"):
                   ls=collections.Counter(s.get("longTermStatus") for s in st); print("  longTermStatus",dict(ls))
