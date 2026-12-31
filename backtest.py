@@ -179,7 +179,11 @@ def report(stocks,benchmark_histories,rules,cache,archive,now,cost=COST):
             "medianReturn":med(rs,"return"),"medianBuyHold":med(rs,"buyHold"),
             "benchmark":BENCHMARKS.get(k),"medianBenchmark":med(paired,"benchmarkReturn"),
             "medianExcess":median([r["return"]-r["benchmarkReturn"] for r in paired]) if paired else None,
-            "benchmarkCoverage":len(paired),"medianDrawdown":med(rs,"maxDrawdown")})
+            "benchmarkCoverage":len(paired),"medianDrawdown":med(rs,"maxDrawdown"),
+            # Symbols with no trade report 0% and pull the median toward zero; show traded ones separately.
+            "symbolsWithTrades":sum(1 for r in rs if r["trades"]),
+            "medianReturnTraded":med([r for r in rs if r["trades"]],"return"),
+            "avgTradeReturn":(sum(r["avgTrade"]*r["trades"] for r in rs if r["trades"])/trades) if trades else None})
     out={"version":VERSION,"asOf":datetime.fromtimestamp(now,timezone.utc).isoformat(timespec="minutes"),
          "mode":"historical_technical_only","rulesKey":key,"rules":rules,"costPerSide":cost,"targetWindowYears":3,
          "tested":len(rows),"skipped":skipped,"markets":markets,"symbols":rows,

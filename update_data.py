@@ -615,7 +615,9 @@ def status(t, R):
     long_bad = R["trendGuard"] and t["slope"] < -R["maxSlope"] / 100
     rsi, rsi3, rmin = t["rsi"], t["rsi3"], t["rsiMin"]
     rising = rsi is not None and rsi3 is not None and rsi > rsi3
-    turned = (rmin is not None and rmin <= R["rsiLow"] and rising and rsi >= R["rsiTurn"]
+    # A confirmed turn (RSI back above rsiTurn, price above SMA20) stays a turn during a
+    # small pullback; "rising" only qualifies the earlier "near" state.
+    turned = (rmin is not None and rmin <= R["rsiLow"] and rsi is not None and rsi >= R["rsiTurn"]
               and t["bounce"] >= R["minBounce"] / 100 and (not R["aboveSma20"] or t["last"] > t["sma20"]))
     near = rmin is not None and rmin <= R["rsiLow"] + 5 and rising and t["bounce"] > 0
     if (turned or near) and long_bad:
@@ -645,12 +647,22 @@ def actual_rr(lv, px):
     return (lv["tp1"] - px) / (px - lv["stop"])
 
 
+def bars_recent(s):
+    """Indicators must come from recent completed bars, not a suspended or stale history."""
+    try:
+        gap = (datetime.strptime(str(s["quoteDay"]), "%Y%m%d") - datetime.strptime(str(last_date(s)), "%Y%m%d")).days
+    except (KeyError, TypeError, ValueError):
+        return False
+    return gap <= (2 if s.get("seg") == "crypto" else 7)
+
+
 def price_fresh(s, now=None):
     now = time.time() if now is None else now
     at, checked = s.get("qAt"), s.get("qCheckedAt")
     limit = 36 if s.get("seg") == "crypto" else MAX_QUOTE_AGE_HOURS
     return (s.get("priceSchema") == DATA_SCHEMA and finite(at) and finite(checked)
             and finite(s.get("quoteDay")) and s["quoteDay"] >= last_date(s)
+            and bars_recent(s)
             and -300 <= now-at <= limit*3600 and -300 <= now-checked <= MAX_CHECK_AGE_HOURS*3600)
 
 
@@ -1111,6 +1123,10 @@ def collect(tick):
     return stocks
 
 
+# The page only needs closes, highs and lows (dates are rebuilt from d0/dg).
+SERVER_ONLY = {"history", "o", "v", "d", "dividends"}
+
+
 def write_outputs(stocks, fx, alert_state, quiet=False, rules=None, backtest_report=None):
     last_day = max((last_date(r) for r in stocks if r.get("d0")), default=None)
     out = {
@@ -1120,7 +1136,7 @@ def write_outputs(stocks, fx, alert_state, quiet=False, rules=None, backtest_rep
         "builtAt": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "lastPriceDay": str(last_day) if last_day else "",
         "fx": fx,
-        "stocks": [{k:v for k,v in r.items() if k!="history"} for r in stocks],
+        "stocks": [{k:v for k,v in r.items() if k not in SERVER_ONLY} for r in stocks],
         "backtest": backtest_report,
     }
     if alert_state:

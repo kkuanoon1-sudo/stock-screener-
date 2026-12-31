@@ -566,7 +566,7 @@ function status(t,R){
  if(t.bounce>R.maxBounce/100)return 'ran';
  const longBad=R.trendGuard&&t.slope<-R.maxSlope/100;
  const rising=t.rsi!=null&&t.rsi3!=null&&t.rsi>t.rsi3;
- const turned=t.rsiMin!=null&&t.rsiMin<=R.rsiLow&&rising&&t.rsi>=R.rsiTurn&&t.bounce>=R.minBounce/100&&(!R.aboveSma20||t.last>t.sma20);
+ const turned=t.rsiMin!=null&&t.rsiMin<=R.rsiLow&&t.rsi!=null&&t.rsi>=R.rsiTurn&&t.bounce>=R.minBounce/100&&(!R.aboveSma20||t.last>t.sma20);
  const near=t.rsiMin!=null&&t.rsiMin<=R.rsiLow+5&&rising&&t.bounce>0;
  if((turned||near)&&longBad)return 'weak';
  return turned?'turn':near?'near':'fall'}
@@ -578,7 +578,9 @@ function levels(t,st,R){
  const risk=entry-stop,tp1=entry+R.rr*risk,priorHigh=t.hi>tp1*1.01,tp2=priorHigh?t.hi:entry+(R.rr+1)*risk;
  return {entry,stop,tp1,tp2,risk,priorHigh,above:t.last/entry-1}}
 function actualRR(lv,px){return lv.entry!=null&&finite(px)&&px>lv.stop&&px<lv.tp1?(lv.tp1-px)/(px-lv.stop):null}
-function priceFresh(s,now=Date.now()/1000){const age=now-s.qAt,check=now-s.qCheckedAt;return s.priceSchema===2&&finite(s.qAt)&&finite(s.qCheckedAt)&&finite(s.quoteDay)&&s.quoteDay>=(s.d?.at(-1)??s.d0)&&age>=-300&&age<=(s.seg==='crypto'?36:96)*3600&&check>=-300&&check<=3*3600}
+function ymd(n){n=String(n);return Date.UTC(+n.slice(0,4),+n.slice(4,6)-1,+n.slice(6))}
+function barsRecent(s){const last=s.d?.at(-1);if(!finite(s.quoteDay)||!finite(last))return false;return (ymd(s.quoteDay)-ymd(last))/86400000<=(s.seg==='crypto'?2:7)}
+function priceFresh(s,now=Date.now()/1000){const age=now-s.qAt,check=now-s.qCheckedAt;return s.priceSchema===2&&finite(s.qAt)&&finite(s.qCheckedAt)&&finite(s.quoteDay)&&s.quoteDay>=(s.d?.at(-1)??s.d0)&&barsRecent(s)&&age>=-300&&age<=(s.seg==='crypto'?36:96)*3600&&check>=-300&&check<=3*3600}
 function fundFresh(s,now=Date.now()/1000){if(s.seg==='crypto')return true;const today=new Date(now*1000).toISOString().slice(0,10);const age=(Date.parse(today)-Date.parse(s.fAt))/86400000;return s.fundSchema===2&&age>=0&&age<3}
 /* ---------- fundamentals ---------- */
 const isBank=s=>s.seg==='bank'||/bank/i.test(s.industry||'');
@@ -670,7 +672,7 @@ function card(x,i){const s=x.s,e=x.e,t=e.t,p=peOf(s),b=isBank(s),c=s.c,n=c.lengt
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
 function countTo(id,n){const el=$(id),from=+el.dataset.n||0;el.dataset.n=n;if(RM.matches||from===n){el.textContent=n;return}const t0=performance.now(),d=600;
  const step=t=>{const k=Math.min(1,(t-t0)/d),e=1-(1-k)**3;el.textContent=Math.round(from+(n-from)*e);if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
-const d1of=s=>{const c=s.c,n=c.length;return n>1?c[n-1]/c[n-2]-1:0};
+const d1of=s=>{const c=s.c,n=c.length,last=s.d?.at(-1);if(finite(s.px)&&finite(s.quoteDay)&&finite(last)&&s.quoteDay>last&&n)return s.px/c[n-1]-1;return n>1?c[n-1]/c[n-2]-1:0};
 function renderPulse(){const base=rows.filter(x=>inFilter(x,false));if(!base.length||state.q.trim()){$('pulse').classList.add('hide');return}$('pulse').classList.remove('hide');
  const up=base.filter(x=>d1of(x.s)>0).length;$('pulseNote').textContent=`${REGN[state.reg]} · ขึ้น ${up} ลง ${base.length-up} ตัว`;
  const segs=SEG.slice(1).map(([k])=>{const g=base.filter(x=>x.s.seg===k);if(!g.length)return null;const avg=g.reduce((a,x)=>a+d1of(x.s),0)/g.length;
