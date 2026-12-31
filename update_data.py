@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 import investment as inv
+import backtest as bt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(HERE, "data")
@@ -418,7 +419,7 @@ def fetch_prices(yf, sym, now=None):
     meta = res.get("meta") or {}
     today = exchange_day(now, meta)
     regular_end = ((meta.get("currentTradingPeriod") or {}).get("regular") or {}).get("end")
-    bars = {}
+    bars, starts = {}, {}
     for i, t in enumerate(ts):
         if not finite(t) or t > now:
             continue
@@ -435,6 +436,7 @@ def fetch_prices(yf, sym, now=None):
         if not all(finite(x) and x > 0 for x in (o, h, l, c)) or h < max(o, c, l) or l > min(o, c):
             continue
         bars[day] = (o, h, l, c, v if finite(v) and v >= 0 else None)
+        starts[day] = int(t)
     all_days = sorted(bars)
     d = all_days[-PRICE_DAYS_KEEP:]
     if len(d) < 30:
@@ -459,6 +461,9 @@ def fetch_prices(yf, sym, now=None):
            "pcur": meta.get("currency") or "", "tz": meta.get("exchangeTimezoneName") or "",
            "splitDays": [int(x) for x in split_days], "dividends": sorted(dividends, key=lambda x:x["day"]),
            "dividendFrom": int(all_days[0]), "priceSchema": DATA_SCHEMA, "intelPriceSchema": INTEL_SCHEMA}
+    hist_cols=list(zip(*(bars[day] for day in all_days)))
+    out["history"]={"d":[int(day) for day in all_days],"ts":[starts[day] for day in all_days],
+                    **{k:[sig(v,8) for v in col] for k,col in zip(("o","h","l","c","v"),hist_cols)}}
     return out
 
 def gaps(days):
@@ -645,6 +650,7 @@ def price_fresh(s, now=None):
     at, checked = s.get("qAt"), s.get("qCheckedAt")
     limit = 36 if s.get("seg") == "crypto" else MAX_QUOTE_AGE_HOURS
     return (s.get("priceSchema") == DATA_SCHEMA and finite(at) and finite(checked)
+            and finite(s.get("quoteDay")) and s["quoteDay"] >= last_date(s)
             and -300 <= now-at <= limit*3600 and -300 <= now-checked <= MAX_CHECK_AGE_HOURS*3600)
 
 
@@ -987,8 +993,11 @@ def run_alerts(stocks, fx, R, settings, now=None):
                        f"{name} ({sym}) {'คริปโต: ราคาเท่านั้น | ' if s.get('seg') == 'crypto' else ''}อ้างอิง {fp(px)} {sg['cur']} | trigger {fp(lv['entry'])} | SL {fp(lv['stop'])} | TP1 {fp(lv['tp1'])} | R/R {r:.2f}"))
     # Missing from a partial refresh is not evidence the user removed a symbol.
     for title, msg in events:
-        notify(title, msg, settings)
         log.insert(0, {"at": stamp, "t": title, "m": msg})
+    if len(events)>8:
+        notify(f"{len(events)} เหตุการณ์สัญญาณจำลอง", " | ".join(f"{a}: {b}" for a,b in events[:8])+" | ดูเหตุการณ์ทั้งหมดในแอป",settings)
+    else:
+        for title,msg in events:notify(title,msg,settings)
     state = {"schemaVersion": DATA_SCHEMA, "started": state.get("started") or stamp,
              "active": active, "closed": closed[:60], "log": log[:80],
              "lastSignalDay": days, "checkedAt": stamp}
@@ -1102,7 +1111,7 @@ def collect(tick):
     return stocks
 
 
-def write_outputs(stocks, fx, alert_state, quiet=False, rules=None):
+def write_outputs(stocks, fx, alert_state, quiet=False, rules=None, backtest_report=None):
     last_day = max((last_date(r) for r in stocks if r.get("d0")), default=None)
     out = {
         "source": "Yahoo Finance",
@@ -1111,7 +1120,8 @@ def write_outputs(stocks, fx, alert_state, quiet=False, rules=None):
         "builtAt": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "lastPriceDay": str(last_day) if last_day else "",
         "fx": fx,
-        "stocks": stocks,
+        "stocks": [{k:v for k,v in r.items() if k!="history"} for r in stocks],
+        "backtest": backtest_report,
     }
     if alert_state:
         out["signals"] = {"active": list(alert_state.get("active", {}).values()),
@@ -1139,6 +1149,52 @@ def write_outputs(stocks, fx, alert_state, quiet=False, rules=None):
     return last_day
 
 
+BACKTEST_CACHE = os.path.join(DATA_DIR,"backtest_cache.json")
+FORWARD_ARCHIVE = os.path.join(DATA_DIR,"forward_archive.json")
+BACKTEST_REPORT = os.path.join(DATA_DIR,"backtest_report.json")
+BENCHMARK_FILE = os.path.join(DATA_DIR,"benchmark_histories.json")
+
+
+def read_json_file(path):
+    try:
+        with open(path,encoding="utf-8") as f:return json.load(f)
+    except (OSError,ValueError):
+        return {}
+
+
+def write_json_file(path,data):
+    with open(path+".tmp","w",encoding="utf-8") as f:json.dump(data,f,ensure_ascii=False,allow_nan=False)
+    os.replace(path+".tmp",path)
+
+
+def update_benchmarks(yf,now):
+    bm=read_json_file(BENCHMARK_FILE)
+    for symbol in bt.BENCHMARKS.values():
+        old=bm.get(symbol) or {}
+        # Refresh no more than once per 6 hours; never substitute another index.
+        if old.get("history") and now-(old.get("checkedAt") or 0)<6*3600:continue
+        try:
+            b=fetch_prices(yf,symbol,now)
+            bm[symbol]={"checkedAt":now,"history":b["history"]}
+        except Exception as e:
+            print(f"benchmark {symbol}: {str(e)[:120]}")
+    write_json_file(BENCHMARK_FILE,bm)
+    return {s:b.get("history") for s,b in bm.items()}
+
+
+def build_backtest(stocks,fx,rules,yf=None,capture=False):
+    now=time.time()
+    archive=read_json_file(FORWARD_ARCHIVE)
+    if capture:
+        bt.capture_signals(stocks,fx,rules,archive,now)
+        write_json_file(FORWARD_ARCHIVE,archive)
+    bm=update_benchmarks(yf,now) if yf else {s:b.get("history") for s,b in read_json_file(BENCHMARK_FILE).items()}
+    report,cache=bt.report(stocks,bm,rules,read_json_file(BACKTEST_CACHE),archive,now)
+    write_json_file(BACKTEST_CACHE,cache)
+    write_json_file(BACKTEST_REPORT,report)
+    return report
+
+
 def main():
     args = [a for a in sys.argv[1:]]
     full = "--full" in args
@@ -1150,6 +1206,14 @@ def main():
     except OSError:
         pass
     settings = read_settings()
+    if "--backtest-only" in args:
+        stocks=collect(read_tickers(TICKERS_FILE))
+        if not stocks:
+            print("ไม่มี OHLC cache สำหรับ backtest; ต้องดึงข้อมูลจริงก่อน")
+            return 1
+        report=build_backtest(stocks,{},load_rules())
+        print(f"Backtest: {report['tested']} symbols; {report['skipped']} insufficient; {BACKTEST_REPORT}")
+        return 0 if report["tested"] else 1
     if "--test-notify" in args:
         notify("แอปคัดหุ้น", "การแจ้งเตือนทำงานแล้ว จะเตือนเมื่อหุ้นถึงจุดเข้า เป้าหมาย หรือจุดตัดขาดทุน", settings)
         return 0
@@ -1182,7 +1246,7 @@ def main():
     bad = []
     try:
         if quick:
-            missing = [(s, g) for s, g in tick if (load_cache(s) or {}).get("priceSchema") != DATA_SCHEMA]
+            missing = [(s,g) for s,g in tick if (load_cache(s) or {}).get("priceSchema") != DATA_SCHEMA or not (load_cache(s) or {}).get("history")]
             if missing:
                 print(f"มีหุ้นใหม่ในรายชื่อ {len(missing)} ตัว กำลังดึงข้อมูลเต็ม", flush=True)
                 _, bad = fetch_all(yf, missing, False)
@@ -1221,7 +1285,12 @@ def main():
     rules = load_rules()
     enrich_stocks(stocks,fx)
     alert_state = run_alerts(stocks, fx, rules, settings) if stocks else None
-    last_day = write_outputs(stocks, fx, alert_state, quiet=alerts_mode, rules=rules)
+    try:
+        backtest_report = build_backtest(stocks,fx,rules,yf,capture=True)
+    except Exception as e:
+        print(f"Backtest unavailable: {type(e).__name__}: {e}")
+        backtest_report = None
+    last_day = write_outputs(stocks, fx, alert_state, quiet=alerts_mode, rules=rules, backtest_report=backtest_report)
     if not alerts_mode:
         print(f"\nเสร็จแล้ว: มีข้อมูล {len(stocks)} หุ้น (ราคาล่าสุดวันที่ {last_day})")
     if bad:
