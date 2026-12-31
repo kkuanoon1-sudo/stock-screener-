@@ -37,12 +37,12 @@ jobs:
       - name: Real Yahoo fetch with each version (first run = full)
         run: |
           for d in p0 p1 p2 p3; do
-            s=$(date +%s); (cd $d && python -u update_data.py --alerts > ../logs/$d-run1.log 2>&1); e=$?
-            echo "$d run1 exit $e seconds $(( $(date +%s)-s ))" | tee -a logs/summary.txt; sleep 15
+            s=$(date +%s); (cd $d && timeout 480 python -u update_data.py --alerts > ../logs/$d-run1.log 2>&1); e=$?
+            echo "$d run1 exit $e seconds $(( $(date +%s)-s ))" | tee -a logs/summary.txt; sleep 30
           done
       - name: Second run of PR 8 (quick 15-minute mode)
         run: |
-          s=$(date +%s); (cd p3 && python -u update_data.py --alerts > ../logs/p3-run2.log 2>&1); e=$?
+          s=$(date +%s); (cd p3 && timeout 300 python -u update_data.py --alerts > ../logs/p3-run2.log 2>&1); e=$?
           echo "p3 run2 exit $e seconds $(( $(date +%s)-s ))" | tee -a logs/summary.txt
       - name: Analyze
         run: python rv/review/analyze.py out p0 p1 p2 p3 > logs/analyze.txt 2>&1 || true
