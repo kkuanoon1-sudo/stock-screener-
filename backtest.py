@@ -9,7 +9,8 @@ from statistics import median, mean
 
 COST = .001  # assumed 0.10% per side, configurable in CLI/report, not broker quote
 VERSION = 1
-BENCHMARKS = {"US":"SPY", "TH":"^SET.BK", "HK":"2800.HK", "CN":"510300.SS"}
+# Yahoo returns only one daily bar for ^SET.BK, so Thailand uses the SET50 ETF (TDEX.BK, price only).
+BENCHMARKS = {"US":"SPY", "TH":"TDEX.BK", "HK":"2800.HK", "CN":"510300.SS"}
 
 def rules_key(rules,cost=COST):
     return hashlib.sha256(json.dumps({"version":VERSION,"rules":rules,"cost":cost},sort_keys=True).encode()).hexdigest()[:16]
@@ -179,7 +180,11 @@ def report(stocks,benchmark_histories,rules,cache,archive,now,cost=COST):
             "medianReturn":med(rs,"return"),"medianBuyHold":med(rs,"buyHold"),
             "benchmark":BENCHMARKS.get(k),"medianBenchmark":med(paired,"benchmarkReturn"),
             "medianExcess":median([r["return"]-r["benchmarkReturn"] for r in paired]) if paired else None,
-            "benchmarkCoverage":len(paired),"medianDrawdown":med(rs,"maxDrawdown")})
+            "benchmarkCoverage":len(paired),"medianDrawdown":med(rs,"maxDrawdown"),
+            # Symbols with no trade report 0% and pull the median toward zero; show traded ones separately.
+            "symbolsWithTrades":sum(1 for r in rs if r["trades"]),
+            "medianReturnTraded":med([r for r in rs if r["trades"]],"return"),
+            "avgTradeReturn":(sum(r["avgTrade"]*r["trades"] for r in rs if r["trades"])/trades) if trades else None})
     out={"version":VERSION,"asOf":datetime.fromtimestamp(now,timezone.utc).isoformat(timespec="minutes"),
          "mode":"historical_technical_only","rulesKey":key,"rules":rules,"costPerSide":cost,"targetWindowYears":3,
          "tested":len(rows),"skipped":skipped,"markets":markets,"symbols":rows,
