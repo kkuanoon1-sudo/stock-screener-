@@ -13,7 +13,8 @@ VERSION = 1
 BENCHMARKS = {"US":"SPY", "TH":"TDEX.BK", "HK":"2800.HK", "CN":"510300.SS"}
 
 def rules_key(rules,cost=COST):
-    return hashlib.sha256(json.dumps({"version":VERSION,"rules":rules,"cost":cost},sort_keys=True).encode()).hexdigest()[:16]
+    trade_rules={k:v for k,v in rules.items() if k not in ("minLongScore","minLongCoverage","longTermAlerts")}
+    return hashlib.sha256(json.dumps({"version":VERSION,"rules":trade_rules,"cost":cost},sort_keys=True).encode()).hexdigest()[:16]
 
 def daydate(day):
     return datetime.strptime(str(day),"%Y%m%d").date()
@@ -31,7 +32,7 @@ def rr(lv,px):
     if not lv or "entry" not in lv or not lv["stop"]<px<lv["tp1"]:return None
     return (lv["tp1"]-px)/(px-lv["stop"])
 
-def simulate(history,rules,cost=COST,start_day=None,decisions=None,split_days=None):
+def simulate(history,rules,cost=COST,start_day=None,decisions=None,split_days=None,prepared=None):
     """decisions=None runs historical technical-only replay. Otherwise only use
     actual archived signals and require observation BEFORE next daily bar open."""
     from update_data import tech,status,levels,PRICE_DAYS_KEEP
@@ -43,7 +44,7 @@ def simulate(history,rules,cost=COST,start_day=None,decisions=None,split_days=No
     warm=263 if decisions is None else 1
     start=next((i for i in range(warm,len(d)) if start_day is None or d[i]>=start_day),len(d))
     if start>=len(d)-1:return None
-    cash=1.;qty=0.;entry=None;pending=None;trades=[];peak=1.;mdd=0.
+    cash=1.;qty=0.;entry=None;pending=None;trades=[];peak=1.;mdd=0.;exposure=0
     split_days=set(split_days or [])
 
     def exit_trade(i,px,why):
@@ -51,7 +52,7 @@ def simulate(history,rules,cost=COST,start_day=None,decisions=None,split_days=No
         cash=qty*px*(1-cost)
         net=cash/entry["capital"]-1
         trades.append({"signalDay":entry["signalDay"],"entryDay":entry["day"],"entryPrice":entry["px"],
-                       "exitDay":d[i],"exitPrice":px,"reason":why,"netReturn":net})
+                       "exitDay":d[i],"exitPrice":px,"reason":why,"netReturn":net,"barsHeld":i-entry["i"]+1})
         qty=0.;entry=None
 
     def mark(i):
@@ -66,11 +67,12 @@ def simulate(history,rules,cost=COST,start_day=None,decisions=None,split_days=No
             known_before_open=decisions is None or (len(ts)==len(d) and isinstance(ts[i],(int,float)) and observed<ts[i])
             r=rr(lv,o[i])
             if known_before_open and d[i] not in split_days and r is not None and o[i]>=lv["entry"] and r>=rules["minActualRR"]:
-                entry={"day":d[i],"signalDay":signal_day,"px":o[i],"capital":cash,"stop":lv["stop"],
+                entry={"i":i,"day":d[i],"signalDay":signal_day,"px":o[i],"capital":cash,"stop":lv["stop"],
                        "tp1":lv["tp1"],"tp2":lv["tp2"],"tp1Hit":False}
                 qty=cash/(o[i]*(1+cost));cash=0.
             pending=None
         if qty:
+            exposure+=1
             if d[i] in split_days:
                 exit_trade(i,o[i],"split_review")
             elif o[i]<=entry["stop"]:
@@ -95,6 +97,10 @@ def simulate(history,rules,cost=COST,start_day=None,decisions=None,split_days=No
                 lv=sig["levels"];observed=sig["at"]
                 pending=(lv,d[i],observed)
             continue
+        if prepared is not None:
+            lv=prepared.get(d[i])
+            if lv:pending=(lv,d[i],None)
+            continue
         # All inputs end at i; fill can occur no earlier than the next open.
         a=max(0,i+1-PRICE_DAYS_KEEP)
         window={"c":c[a:i+1],"h":high[a:i+1],"l":low[a:i+1],"v":v[a:i+1] if len(v)==len(c) else []}
@@ -115,6 +121,8 @@ def simulate(history,rules,cost=COST,start_day=None,decisions=None,split_days=No
             "return":terminal-1,"buyHold":c[-1]*(1-cost)/(o[start]*(1+cost))-1,
             "maxDrawdown":mdd,"trades":n,"wins":wins,"winRate":wins/n if n else None,
             "avgTrade":mean(t["netReturn"] for t in trades) if n else None,
+            "earlyStops":sum(t["reason"] in ("stop","gap_stop") and t["netReturn"]<0 and t["barsHeld"]<=10 for t in trades),
+            "exposureSessions":exposure,
             "open":bool(qty),"recentTrades":trades[-10:]}
 
 def benchmark_return(history,start,end):
