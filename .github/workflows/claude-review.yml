@@ -54,6 +54,15 @@ jobs:
           mkdir -p out/data
           for d in p0 p1 p2 p3; do mkdir -p out/data/$d; cp $d/data/stocks.json $d/data/alerts_state.json $d/data/backtest_report.json out/data/$d/ 2>/dev/null || true; done
           tail -n 40 logs/*.log > logs/tails.txt || true
+      - name: Print results into the log (reviewer cannot download artifacts)
+        if: always()
+        run: |
+          ls -la p0/data p1/data p2/data p3/data | grep -v cache || true
+          du -sh p3/data/cache || true
+          cat logs/summary.txt || true
+          tar -czf res.tgz out logs p3/data/cache p3/data/benchmark_histories.json p3/data/alerts_state.json p3/data/forward_archive.json p1/data/alerts_state.json 2>/dev/null || tar -czf res.tgz out logs
+          ls -la res.tgz
+          echo "=====BEGIN-RESULTS====="; base64 -w 4000 res.tgz; echo "=====END-RESULTS====="
       - uses: actions/upload-artifact@v4
         if: always()
         with:
