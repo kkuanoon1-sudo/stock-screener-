@@ -628,7 +628,7 @@ function evalS(s,R,now=Date.now()/1000){
  if(k==='crypto'||k==='etf')return {L:[{lab:k==='crypto'?'คริปโต: สัญญาณราคาเท่านั้น':'ETF: แสดงราคาประกอบ ไม่ใช้เกณฑ์งบบริษัท',val:'',pass:null}],pass:0,app:0,unknown:0,fund:false,score:0,st,t,lv,px,rr,pFresh,fFresh,timing,ready:k==='crypto'&&timing,crypto:k==='crypto',etf:k==='etf',quality:false,intelligence:intel};
  const L=checks(s,R);let pass=0,unknown=0;
  for(const c of L){if(c.pass==null)unknown++;else if(c.pass===true)pass++}
- const app=L.length,fund=app>1&&pass===app&&fFresh;
+ const app=L.length,fund=app>1&&pass===app&&fFresh&&s.filingAudit?.status!=='conflict';
  return {L,pass,app,unknown,fund,score:app?Math.round(100*pass/app):0,st,t,lv,px,rr,pFresh,fFresh,timing,quality,intelligence:intel,ready:fund&&quality&&timing}}
 function regionOf(sym){if(/-USDT?$/.test(sym))return 'cr';const m=/\.([A-Z]+)$/.exec(sym);return m?SUF[m[1]]||'ot':'us'}
 
@@ -748,6 +748,12 @@ function dataInfo(){
  $('dataInfo').textContent=demo?'ตอนนี้แสดงข้อมูลตัวอย่างของบริษัทสมมติ เพื่อให้เห็นว่าแอปทำงานอย่างไร โหลดไฟล์ stocks.json จาก Mac เพื่อดูหุ้นจริง':`ใช้ข้อมูลจริง ${DATA.stocks.length} หุ้น ดึงเมื่อ ${DATA.builtAt||'–'} ราคาปิดยืนยันล่าสุดวันที่ ${fmtDay(DATA.lastPriceDay)} (${SRC==='file'?'จากไฟล์ที่โหลดไว้ในเครื่องนี้':location.protocol==='file:'?'จากโฟลเดอร์แอปบน Mac':'เว็บตั้งรอบตรวจทุก 15 นาทีช่วงตลาดเปิด (อาจล่าช้า)'})`}
 
 /* ---------- detail ---------- */
+function filingBlock(s){
+ const a=s.filingAudit||{},names={verified:'เทียบงบแล้ว 3 ปีล่าสุด',partial:'ตรวจได้บางปี',conflict:'ข้อมูลขัดแย้ง — งดสัญญาณ',unverified:'ยังไม่เทียบงบ',not_applicable:'ไม่ใช้'};
+ if(a.status==='not_applicable')return '';
+ const rows=(a.matchedPeriods||[]).map(r=>`<li><span></span><span>${esc(r.filingEnd)} · EPS ${num(r.filingEPS,2)}</span><span class="v">${num(r.filingRevenue,0)}</span></li>`).join('');
+ return `<h3 class="sec">ตรวจสอบงบการเงิน</h3><p class="note">${esc(names[a.status]||'ยังไม่เทียบงบ')} · EPS: ${esc(a.epsSource||'ไม่มีข้อมูล')} ${a.filed?'· วันที่ยื่น '+esc(a.filed):''}</p>${rows?`<ul class="checks">${rows}</ul>`:''}${a.issues?.length?`<p class="note">${esc(a.issues.join(' · '))}</p>`:''}${a.source?`<p class="note">แหล่งงบ: ${esc(a.source)}</p>`:''}`;
+}
 function intelBlock(s,e){
  const x=e.intelligence||{},t=x.technical||{},k=profile(s),m=s.verifiedMetrics||{};
  const metricVal=z=>z.value==null?'ไม่มีข้อมูล':/CAGR|ROE|ROA|ROIC|margin|growth|yield|occupancy|CET1|NPL|payout|positive FCF|repurchases/i.test(z.label)?pct(z.value,1):num(z.value,2);
@@ -782,7 +788,7 @@ function openDetail(sym){const x=rows.find(r=>r.s.s===sym);if(!x)return;const s=
   <div class="legend"><span><i style="background:var(--ink)"></i>ราคาปิด</span><span><i style="background:var(--blue)"></i>เฉลี่ย 50 วัน</span><span><i style="background:var(--amber)"></i>เฉลี่ย 200 วัน</span><span><i style="background:var(--green)"></i>RSI พร้อมเส้น 30 และ 70</span><span>เส้นประ: จุดเข้า ตัดขาดทุน และเป้าหมาย</span></div>
   <h3 class="sec">${e.crypto||e.etf?'ใช้แค่สัญญาณราคา':`เกณฑ์พื้นฐาน ผ่าน ${e.pass} จาก ${e.app} ข้อ`}</h3>
   <ul class="checks">${e.L.map(c=>`<li><span class="${c.pass==null?'na':c.pass?'ok':'no'}">${c.pass==null?'–':c.pass?'✓':'✗'}</span><span>${esc(c.lab)}</span><span class="v">${esc(c.val)}</span></li>`).join('')}</ul>
-  ${intelBlock(s,e)}\n  ${btDetail(s)}
+  ${filingBlock(s)}${intelBlock(s,e)}\n  ${btDetail(s)}
   <h3 class="sec">ตัวเลขสำคัญ</h3>
   <div class="fgrid">${[['P/E ย้อนหลัง',num(s.pe,1)],['P/E คาดการณ์',num(s.fpe,1)],['P/B',num(s.pb,2)],['ปันผล',pct(s.dy,2)],['ROE',pct(s.roe,1)],['ROA',pct(s.roa,1)],['กำไรสุทธิ',pct(s.pm,1)],['กำไรจากดำเนินงาน',pct(s.om,1)],['ยอดขายโต',pct(s.revG,1)],['กำไรโต',pct(s.epsG,1)],['หนี้ต่อทุน',s.de==null?'–':num(s.de,0)+'%'],['สภาพคล่อง',num(s.cr,2)],['มูลค่าตลาด',mcapUsd(s)?'$'+bigN(mcapUsd(s)):'–'],['จุดสูงสุด 1 ปี',num(t.hi,2)],['จุดต่ำสุด 1 ปี',num(t.lo52,2)],['เบต้า',num(s.beta,2)]].map(([k,v])=>`<div class="kvl"><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
   ${s.tgt?`<p class="note" style="margin-top:8px">ราคาเป้าหมายเฉลี่ยของนักวิเคราะห์ ${num(s.tgt,2)} ${esc(cur||'')} จาก ${s.nAn||'?'} ราย (เป็นความเห็นของนักวิเคราะห์ ไม่ใช่การรับประกัน)</p>`:''}

@@ -21,6 +21,7 @@ from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 import investment as inv
 import backtest as bt
+import filing_audit as faudit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(HERE, "data")
@@ -710,6 +711,8 @@ def hist_ok(s):
 
 
 def fund_pass(s, R, fx):
+    if (s.get("filingAudit") or {}).get("status") == "conflict":
+        return False
     if s.get("seg") == "crypto":
         return True  # คริปโตไม่มีพื้นฐานให้ตรวจ ใช้แค่จุดกลับตัวของราคา
     if inv.regime(s) == "etf":
@@ -891,7 +894,7 @@ def fp(v):
 
 METRICS_FILE = os.path.join(HERE, "verified_metrics.json")
 
-def enrich_stocks(stocks,fx,asof=None):
+def enrich_stocks(stocks,fx,asof=None,fetch_filings=False):
     asof = asof or datetime.now(timezone.utc).date()
     try:
         with open(METRICS_FILE,encoding="utf-8") as f: manual=json.load(f)
@@ -910,7 +913,14 @@ def enrich_stocks(stocks,fx,asof=None):
             # Per-share values cannot be compared across currencies/ADR ratios.
             m={k:v for k,v in m.items() if k not in ("affoPerShare","dividendPerShare")}
         s["verifiedMetrics"]=m
-    peers=inv.peer_medians([s for s in stocks if fund_fresh(s)])
+    records=faudit.read(os.path.join(HERE,"verified_filings.json"))
+    if fetch_filings:
+        auto=faudit.automatic_records(stocks,os.path.join(DATA_DIR,"sec_annual_cache.json"),asof)
+        for sym,r in auto.items():
+            if sym not in records or r["filed"]>records[sym]["filed"]:records[sym]=r
+    for s in stocks:
+        s["filingAudit"]=faudit.audit(s,records,asof)
+    peers=inv.peer_medians([s for s in stocks if fund_fresh(s) and (s.get("filingAudit") or {}).get("status")!="conflict"])
     for s in stocks:
         s["intelligence"]=inv.evaluate(s,fx,peers,asof)
 
@@ -1300,7 +1310,7 @@ def main():
     with open(INFO_FILE, "w", encoding="utf-8") as f:
         json.dump(info, f)
     rules = load_rules()
-    enrich_stocks(stocks,fx)
+    enrich_stocks(stocks,fx,fetch_filings=True)
     alert_state = run_alerts(stocks, fx, rules, settings) if stocks else None
     try:
         backtest_report = build_backtest(stocks,fx,rules,yf,capture=True)
