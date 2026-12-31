@@ -14,10 +14,11 @@
 
 ข้อมูลจาก Yahoo Finance ใช้เพื่อการศึกษาส่วนตัวเท่านั้น ไม่ใช่คำแนะนำการลงทุน
 """
-import json, os, sys, time, ssl, shutil, threading, random
+import json, os, sys, time, ssl, shutil, threading, random, math
 import urllib.request, urllib.parse, urllib.error, http.cookiejar
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(HERE, "data")
@@ -27,6 +28,9 @@ TICKERS_FILE = os.path.join(HERE, "tickers.txt")
 # ---- ตั้งค่า ----
 FUND_MAX_AGE_DAYS = 3        # ข้อมูลพื้นฐานเก่ากว่านี้จะดึงใหม่
 PRICE_DAYS_KEEP = 400        # เก็บราคาย้อนหลังกี่วันทำการ
+DATA_SCHEMA = 2
+MAX_QUOTE_AGE_HOURS = 96
+MAX_CHECK_AGE_HOURS = 3
 WORKERS = 3                  # ดึงพร้อมกันกี่ตัว (มากไป Yahoo จะบล็อกชั่วคราว)
 COPY_TO_ICLOUD = True        # คัดลอก stocks.json ไป iCloud Drive/StockScreener เพื่อเปิดบนมือถือ
 
@@ -165,13 +169,17 @@ def raw(d, *keys):
         v = (d or {}).get(k)
         if isinstance(v, dict):
             v = v.get("raw")
-        if isinstance(v, (int, float)) and v == v:
+        if finite(v):
             return v
     return None
 
 
+def finite(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
 def sig(x, n=5):
-    if x is None:
+    if not finite(x):
         return None
     if x == 0:
         return 0
@@ -254,6 +262,75 @@ TS_FIELDS = ["TotalRevenue", "NetIncome", "NetIncomeCommonStockholders",
              "TotalDebt", "DilutedEPS"]
 
 
+def fetch_annual_financials(yf, sym):
+    """Yahoo annual timeseries can omit fields in a batch. Retry missing critical
+    series individually, then use annual income statements only for missing >actual< values."""
+    q = urllib.parse.quote(sym)
+    now = int(time.time())
+    p1 = now - 6 * 366 * 86400
+    series = {}
+
+    def parse(payload):
+        for item in (((payload or {}).get("timeseries") or {}).get("result") or []):
+            for typ in ((item.get("meta") or {}).get("type") or []):
+                if not isinstance(typ, str) or not typ.startswith("annual"):
+                    continue
+                rows = series.setdefault(typ[6:], {})
+                for row in item.get(typ) or []:
+                    if not isinstance(row, dict):
+                        continue
+                    date = row.get("asOfDate") or ""
+                    val = raw(row, "reportedValue")
+                    if len(date) == 10 and date[:4].isdigit() and finite(val):
+                        rows[date] = val
+
+    def request(fields):
+        types = ",".join("annual" + f for f in fields)
+        url = (f"{Q2}/ws/fundamentals-timeseries/v1/finance/timeseries/{q}"
+               f"?symbol={q}&type={types}&period1={p1}&period2={now}")
+        try:
+            parse(yf.get_json(url, need_crumb=True))
+        except SSLProblem:
+            raise
+        except Exception as e:
+            print(f"  {sym}: annual {','.join(fields)}: {str(e)[:100]}")
+
+    request(TS_FIELDS)
+    for field in ("TotalRevenue", "DilutedEPS"):
+        if len(series.get(field, {})) < 3:
+            request([field])
+    if len(series.get("TotalRevenue", {})) < 3 or len(series.get("DilutedEPS", {})) < 3:
+        try:
+            payload = yf.get_json(f"{Q2}/v10/finance/quoteSummary/{q}?modules=incomeStatementHistory&formatted=false",
+                                  need_crumb=True)
+            result = (((payload or {}).get("quoteSummary") or {}).get("result") or [{}])[0]
+            for row in ((result.get("incomeStatementHistory") or {}).get("incomeStatementHistory") or []):
+                end = raw(row, "endDate")
+                if end is None:
+                    continue
+                date = datetime.fromtimestamp(end, timezone.utc).date().isoformat()
+                for field, key in (("TotalRevenue", "totalRevenue"), ("DilutedEPS", "dilutedEPS")):
+                    val = raw(row, key)
+                    if finite(val):
+                        series.setdefault(field, {}).setdefault(date, val)
+        except SSLProblem:
+            raise
+        except Exception as e:
+            print(f"  {sym}: annual statement fallback: {str(e)[:100]}")
+    # Exact fiscal period matching prevents joining unlike fiscal years.
+    dates = sorted({d for rows in series.values() for d in rows})[-5:]
+
+    def col(name, alt=None):
+        rows = series.get(name) or {}
+        fallback = series.get(alt) or {}
+        return [sig(rows.get(d, fallback.get(d))) for d in dates]
+
+    return {"years": [int(d[:4]) for d in dates], "periods": dates,
+            "rev": col("TotalRevenue"), "ni": col("NetIncome", "NetIncomeCommonStockholders"),
+            "fcf": col("FreeCashFlow"), "ocf": col("OperatingCashFlow"),
+            "eq": col("StockholdersEquity"), "debt": col("TotalDebt"), "eps": col("DilutedEPS")}
+
+
 def fetch_fundamentals(yf, sym):
     q = urllib.parse.quote(sym)
     js = yf.get_json(f"{Q2}/v10/finance/quoteSummary/{q}?modules={QS_MODULES}"
@@ -302,45 +379,8 @@ def fetch_fundamentals(yf, sym):
         "nAn": raw(fd, "numberOfAnalystOpinions"),
         "beta": raw(sd, "beta"),
     }
-    # งบการเงินย้อนหลังรายปี
-    now = int(time.time())
-    p1 = now - 6 * 366 * 86400
-    types = ",".join("annual" + t for t in TS_FIELDS)
-    fin = {}
-    try:
-        ts = yf.get_json(f"{Q2}/ws/fundamentals-timeseries/v1/finance/timeseries/{q}"
-                         f"?symbol={q}&type={types}&period1={p1}&period2={now}", need_crumb=True)
-        for item in (((ts or {}).get("timeseries") or {}).get("result") or []):
-            t = ((item.get("meta") or {}).get("type") or [None])[0]
-            if not t or t not in item:
-                continue
-            rows = {}
-            for v in item.get(t) or []:
-                if not v:
-                    continue
-                yr = (v.get("asOfDate") or "")[:4]
-                val = (v.get("reportedValue") or {}).get("raw")
-                if yr.isdigit() and isinstance(val, (int, float)):
-                    rows[int(yr)] = val
-            if rows:
-                fin[t.replace("annual", "")] = rows
-    except Exception:
-        pass
-    years = sorted({y for rows in fin.values() for y in rows})[-5:]
-
-    def col(name, alt=None):
-        rows = fin.get(name) or (fin.get(alt) if alt else None) or {}
-        return [sig(rows.get(y)) for y in years]
-    f["fin"] = {
-        "years": years,
-        "rev": col("TotalRevenue"),
-        "ni": col("NetIncome", "NetIncomeCommonStockholders"),
-        "fcf": col("FreeCashFlow"),
-        "ocf": col("OperatingCashFlow"),
-        "eq": col("StockholdersEquity"),
-        "debt": col("TotalDebt"),
-        "eps": col("DilutedEPS"),
-    }
+    f["fin"] = fetch_annual_financials(yf, sym)
+    f["fundSchema"] = DATA_SCHEMA
     for k, v in list(f.items()):
         if isinstance(v, float):
             f[k] = sig(v)
@@ -348,7 +388,17 @@ def fetch_fundamentals(yf, sym):
     return f
 
 
-def fetch_prices(yf, sym):
+def exchange_day(epoch, meta):
+    try:
+        if not meta.get("exchangeTimezoneName"):
+            raise ValueError("missing exchange timezone")
+        return datetime.fromtimestamp(epoch, ZoneInfo(meta["exchangeTimezoneName"])).strftime("%Y%m%d")
+    except Exception:
+        return datetime.fromtimestamp(epoch + (meta.get("gmtoffset") or 0), timezone.utc).strftime("%Y%m%d")
+
+
+def fetch_prices(yf, sym, now=None):
+    now = time.time() if now is None else now
     q = urllib.parse.quote(sym)
     js = yf.get_json(f"{Q1}/v8/finance/chart/{q}?range=2y&interval=1d&includePrePost=false&events=div%2Csplit")
     res = (((js or {}).get("chart") or {}).get("result") or [None])[0]
@@ -357,26 +407,46 @@ def fetch_prices(yf, sym):
         raise RuntimeError(err.get("description") or "ไม่พบราคา")
     ts = res.get("timestamp") or []
     quote = ((res.get("indicators") or {}).get("quote") or [{}])[0]
-    closes = quote.get("close") or []
     meta = res.get("meta") or {}
-    off = meta.get("gmtoffset") or 0
-    d, c = [], []
-    for t, v in zip(ts, closes):
-        if v is None:
+    today = exchange_day(now, meta)
+    regular_end = ((meta.get("currentTradingPeriod") or {}).get("regular") or {}).get("end")
+    bars = {}
+    for i, t in enumerate(ts):
+        if not finite(t) or t > now:
             continue
-        day = datetime.fromtimestamp(t + off, tz=timezone.utc).strftime("%Y%m%d")
-        if d and d[-1] == day:
-            c[-1] = sig(v, 6)
+        day = exchange_day(t, meta)
+        # Never use a still-open daily bar; if the current session end is unknown,
+        # be conservative and wait for the next exchange date.
+        if day >= today and (is_crypto_sym(sym) or not finite(regular_end) or exchange_day(regular_end, meta) != today or now < regular_end):
             continue
-        d.append(day)
-        c.append(sig(v, 6))
-    d, c = d[-PRICE_DAYS_KEEP:], c[-PRICE_DAYS_KEEP:]
-    if len(c) < 30:
-        raise RuntimeError("ราคาย้อนหลังน้อยเกินไป")
-    return {"d0": int(d[0]), "dg": gaps(d), "c": [sig(v, 5) for v in c],
-            "px": sig(meta.get("regularMarketPrice") or c[-1], 6),
-            "pcur": meta.get("currency") or ""}
-
+        row = []
+        for k in ("open", "high", "low", "close", "volume"):
+            arr = quote.get(k) or []
+            row.append(arr[i] if i < len(arr) else None)
+        o, h, l, c, v = row
+        if not all(finite(x) and x > 0 for x in (o, h, l, c)) or h < max(o, c, l) or l > min(o, c):
+            continue
+        bars[day] = (o, h, l, c, v if finite(v) and v >= 0 else None)
+    d = sorted(bars)[-PRICE_DAYS_KEEP:]
+    if len(d) < 30:
+        raise RuntimeError("ราคาปิด OHLC ย้อนหลังน้อยเกินไป")
+    cols = list(zip(*(bars[day] for day in d)))
+    qt = meta.get("regularMarketTime")
+    px = meta.get("regularMarketPrice")
+    observed = finite(qt) and qt <= now + 300 and finite(px) and px > 0
+    # Keep raw prices on a common split-adjusted basis as supplied by Yahoo.
+    # Do not use dividend-adjusted closes for executable levels.
+    split_days = sorted({exchange_day(x.get("date"), meta) for x in
+                         ((res.get("events") or {}).get("splits") or {}).values()
+                         if finite(x.get("date"))})
+    out = {"d0": int(d[0]), "d": [int(x) for x in d], "dg": gaps(d),
+           **{k: [sig(v, 8) for v in col] for k, col in zip(("o","h","l","c","v"),cols)},
+           "px": sig(px, 8) if observed else cols[3][-1],
+           "qAt": int(qt) if observed else None, "qCheckedAt": int(now) if observed else None,
+           "quoteDay": int(exchange_day(qt, meta)) if observed else None,
+           "pcur": meta.get("currency") or "", "tz": meta.get("exchangeTimezoneName") or "",
+           "splitDays": [int(x) for x in split_days], "priceSchema": DATA_SCHEMA}
+    return out
 
 def gaps(days):
     """เก็บวันที่แบบย่อ: ระยะห่างเป็นวันระหว่างวันทำการ หนึ่งตัวอักษรต่อวัน"""
@@ -434,9 +504,14 @@ def one(yf, sym, seg, full):
         rec.update({"n": CRYPTO_NAMES.get(sym, sym), "ex": "Crypto", "cur": "USD", "fcur": "USD",
                     "sector": "Crypto", "industry": "", "fin": {"years": []},
                     "fAt": datetime.now(timezone.utc).strftime("%Y-%m-%d")})
-    elif not age_ok:
-        rec.update(fetch_fundamentals(yf, sym))
-        fresh_f = True
+    elif not age_ok or old.get("fundSchema") != DATA_SCHEMA or hist_ok(old) is None:
+        try:
+            rec.update(fetch_fundamentals(yf, sym))
+            fresh_f = True
+        except SSLProblem:
+            raise
+        except Exception as e:
+            print(f"  {sym}: fundamentals failed: {str(e)[:100]}")
     rec.update(fetch_prices(yf, sym))
     rec["s"] = sym
     rec["seg"] = "crypto" if is_crypto_sym(sym) else (seg or guess_segment(rec.get("sector"), rec.get("industry")))
@@ -449,8 +524,8 @@ DEF_RULES = {"minDrop": 15, "rsiLow": 35, "rsiTurn": 40, "minBounce": 3, "maxBou
              "aboveSma20": True, "trendGuard": True, "maxSlope": 5,
              "roeOn": True, "roe": 12, "roeBank": 10, "pmOn": True, "pm": 8, "revGOn": True, "revG": 0,
              "epsGOn": False, "epsG": 0, "deOn": True, "de": 150, "crOn": False, "cr": 1, "fcfOn": True,
-             "histOn": True, "valOn": True, "pe": 30, "pbBank": 2, "mcap": 2, "strict": False,
-             "rr": 2, "atrMult": 1}
+             "histOn": True, "valOn": True, "pe": 30, "pbBank": 2, "mcap": 2, "strict": True,
+             "rr": 2, "atrMult": 1, "minActualRR": 1.5}
 RULES_FILE = os.path.join(HERE, "alert_rules.json")
 STATE_FILE = os.path.join(DATA_DIR, "alerts_state.json")
 SETTINGS_FILE = os.path.join(HERE, "alert_settings.txt")
@@ -470,12 +545,12 @@ def rsi_series(c, p=14):
             l -= d
     g /= p
     l /= p
-    r[p] = 100.0 if l == 0 else 100 - 100 / (1 + g / l)
+    r[p] = (50.0 if g == 0 else 100.0) if l == 0 else 100 - 100 / (1 + g / l)
     for i in range(p + 1, len(c)):
         d = c[i] - c[i - 1]
         g = (g * (p - 1) + (d if d > 0 else 0)) / p
         l = (l * (p - 1) + (-d if d < 0 else 0)) / p
-        r[i] = 100.0 if l == 0 else 100 - 100 / (1 + g / l)
+        r[i] = (50.0 if g == 0 else 100.0) if l == 0 else 100 - 100 / (1 + g / l)
     return r
 
 
@@ -483,7 +558,20 @@ def sma_at(c, k, end):
     return None if end < k else sum(c[end - k:end]) / k
 
 
-def tech(c):
+def atr_wilder(c, h, l, p=14):
+    if len(c) < p + 1 or len(h) != len(c) or len(l) != len(c):
+        return None
+    if not all(finite(x) and x > 0 for x in c+h+l):
+        return None
+    tr = [max(h[i]-l[i], abs(h[i]-c[i-1]), abs(l[i]-c[i-1])) for i in range(1, len(c))]
+    atr = sum(tr[:p]) / p
+    for v in tr[p:]:
+        atr = (atr * (p-1) + v) / p
+    return atr
+
+
+def tech(s):
+    c = s["c"]
     n = len(c)
     last = c[-1]
     rs = rsi_series(c)
@@ -491,38 +579,70 @@ def tech(c):
     low20 = min(c[-20:])
     s200, s200p = sma_at(c, 200, n), sma_at(c, 200, n - 63)
     rv = [v for v in rs[-15:] if v is not None]
-    atr = sum(abs(c[i] - c[i - 1]) for i in range(max(1, n - 14), n)) / min(14, n - 1)
+    atr = atr_wilder(c, s.get("h") or [], s.get("l") or [])
     return {"last": last, "hi": hi, "atr": atr, "dd": last / hi - 1, "low20": low20,
             "bounce": last / low20 - 1, "rsi": rs[-1], "rsi3": rs[-4] if n >= 4 else None,
             "rsiMin": min(rv) if rv else None, "sma20": sma_at(c, 20, n),
-            "slope": (s200 / s200p - 1) if s200 and s200p else None}
+            "slope": (s200 / s200p - 1) if s200 and s200p else None, "n": n}
 
 
 def status(t, R):
+    if t["atr"] is None or t["n"] < 252 or (R["trendGuard"] and t["slope"] is None):
+        return "insufficient"
     if t["dd"] > -R["minDrop"] / 100:
         return "high"
     if t["bounce"] > R["maxBounce"] / 100:
         return "ran"
-    long_bad = R["trendGuard"] and t["slope"] is not None and t["slope"] < -R["maxSlope"] / 100
+    long_bad = R["trendGuard"] and t["slope"] < -R["maxSlope"] / 100
     rsi, rsi3, rmin = t["rsi"], t["rsi3"], t["rsiMin"]
-    turned = (rmin is not None and rmin <= R["rsiLow"] and rsi is not None and rsi >= R["rsiTurn"]
-              and t["bounce"] >= R["minBounce"] / 100 and (not R["aboveSma20"] or t["last"] > (t["sma20"] or 0)))
-    near = rmin is not None and rmin <= R["rsiLow"] + 5 and rsi is not None and rsi3 is not None and rsi > rsi3 and t["bounce"] > 0
+    rising = rsi is not None and rsi3 is not None and rsi > rsi3
+    turned = (rmin is not None and rmin <= R["rsiLow"] and rising and rsi >= R["rsiTurn"]
+              and t["bounce"] >= R["minBounce"] / 100 and (not R["aboveSma20"] or t["last"] > t["sma20"]))
+    near = rmin is not None and rmin <= R["rsiLow"] + 5 and rising and t["bounce"] > 0
     if (turned or near) and long_bad:
         return "weak"
     return "turn" if turned else "near" if near else "fall"
 
 
 def levels(t, st, R):
-    trig = max(t["sma20"] or 0, t["low20"] * (1 + R["minBounce"] / 100))
-    stop = t["low20"] - R["atrMult"] * t["atr"]
+    if st == "insufficient":
+        return {}
     if st == "high":
         return {"wait": t["hi"] * (1 - R["minDrop"] / 100)}
-    entry = trig
-    risk = entry - stop if entry - stop > 0 else (t["atr"] or entry * 0.03)
-    tp1 = entry + R["rr"] * risk
-    tp2 = t["hi"] if t["hi"] > tp1 * 1.01 else entry + (R["rr"] + 1) * risk
-    return {"entry": entry, "stop": entry - risk, "tp1": tp1, "tp2": tp2}
+    trig = max(t["sma20"] if R["aboveSma20"] else 0, t["low20"] * (1 + R["minBounce"] / 100))
+    stop = t["low20"] - R["atrMult"] * t["atr"]
+    if not 0 < stop < trig:
+        return {}
+    risk = trig - stop
+    tp1 = trig + R["rr"] * risk
+    prior_high = t["hi"] > tp1 * 1.01
+    tp2 = t["hi"] if prior_high else trig + (R["rr"] + 1) * risk
+    return {"entry": trig, "stop": stop, "tp1": tp1, "tp2": tp2, "priorHigh": prior_high}
+
+
+def actual_rr(lv, px):
+    if "entry" not in lv or not finite(px) or not lv["stop"] < px < lv["tp1"]:
+        return None
+    return (lv["tp1"] - px) / (px - lv["stop"])
+
+
+def price_fresh(s, now=None):
+    now = time.time() if now is None else now
+    at, checked = s.get("qAt"), s.get("qCheckedAt")
+    limit = 36 if s.get("seg") == "crypto" else MAX_QUOTE_AGE_HOURS
+    return (s.get("priceSchema") == DATA_SCHEMA and finite(at) and finite(checked)
+            and -300 <= now-at <= limit*3600 and -300 <= now-checked <= MAX_CHECK_AGE_HOURS*3600)
+
+
+def fund_fresh(s, now=None):
+    if s.get("seg") == "crypto":
+        return True
+    try:
+        now = time.time() if now is None else now
+        age = (datetime.fromtimestamp(now, timezone.utc).date() - datetime.strptime(s["fAt"], "%Y-%m-%d").date()).days
+        return s.get("fundSchema") == DATA_SCHEMA and 0 <= age < FUND_MAX_AGE_DAYS
+    except (ValueError, KeyError, TypeError):
+        return False
 
 
 def is_bank(s):
@@ -539,23 +659,21 @@ def rate_of(cur, fx):
     if cur in ("GBp", "GBX"):
         return fx.get("GBP") or (fx[cur] * 100 if cur in fx else None)
     if cur == "ZAc":
-        return fx.get("ZAR")
+        return fx.get("ZAR") or (fx["ZAc"] * 100 if "ZAc" in fx else None)
     if cur == "ILA":
-        return fx.get("ILS")
+        return fx.get("ILS") or (fx["ILA"] * 100 if "ILA" in fx else None)
     return fx.get(cur)
 
 
 def hist_ok(s):
     f = s.get("fin") or {}
-    yrs = f.get("years") or []
-    if len(yrs) < 2:
+    yrs = (f.get("years") or [])[-3:]
+    ni = (f.get("ni") or [])[-3:]
+    rv = (f.get("rev") or [])[-3:]
+    if (len(yrs) != 3 or len(ni) != 3 or len(rv) != 3 or
+            yrs[1] != yrs[0]+1 or yrs[2] != yrs[1]+1 or not all(finite(x) for x in ni+rv)):
         return None
-    ni = [v for v in (f.get("ni") or [])[-3:] if v is not None]
-    rv = [v for v in (f.get("rev") or []) if v is not None]
-    if not ni or len(rv) < 2:
-        return None
-    k = min(3, len(rv) - 1)
-    return all(v > 0 for v in ni) and rv[-1] >= rv[-1 - k]
+    return all(v > 0 for v in ni) and all(v > 0 for v in rv) and rv[-1] >= rv[0]
 
 
 def fund_pass(s, R, fx):
@@ -567,7 +685,7 @@ def fund_pass(s, R, fx):
     g = s.get
 
     def add(v, ok):
-        res.append(None if v is None else bool(ok))
+        res.append(None if not finite(v) else bool(ok))
     if R["roeOn"]:
         add(g("roe"), g("roe") is not None and g("roe") >= (R["roeBank"] if b else R["roe"]) / 100)
     if R["pmOn"] and not b:
@@ -577,7 +695,7 @@ def fund_pass(s, R, fx):
     if R["epsGOn"]:
         add(g("epsG"), g("epsG") is not None and g("epsG") >= R["epsG"] / 100)
     if R["deOn"] and not nl:
-        add(g("de"), g("de") is not None and g("de") <= R["de"])
+        add(g("de"), g("de") is not None and 0 <= g("de") <= R["de"])
     if R["crOn"] and not nl:
         add(g("cr"), g("cr") is not None and g("cr") >= R["cr"])
     if R["fcfOn"] and not fi:
@@ -587,7 +705,7 @@ def fund_pass(s, R, fx):
         res.append(h)
     if R["valOn"]:
         if b:
-            add(g("pb"), g("pb") is not None and g("pb") <= R["pbBank"])
+            add(g("pb"), g("pb") is not None and 0 < g("pb") <= R["pbBank"])
         else:
             fpe = g("fpe") if (g("fpe") or 0) > 0 else None
             tpe = g("pe") if (g("pe") or 0) > 0 else None
@@ -599,26 +717,40 @@ def fund_pass(s, R, fx):
     r = rate_of(g("cur") or g("pcur"), fx)
     mu = g("mcap") * r if g("mcap") and r else None
     add(mu, mu is not None and mu >= R["mcap"] * 1e9)
-    app = [x for x in res if x is not None] + ([False] * sum(1 for x in res if x is None) if R["strict"] else [])
-    return len(app) > 0 and all(app)
+    # Market cap alone is not a fundamental screen. Missing criteria never qualify a pick.
+    return len(res) > 1 and all(x is True for x in res)
+
+
+RULE_BOUNDS = {"minDrop": (0,95), "rsiLow": (0,100), "rsiTurn": (0,100), "minBounce": (0,100),
+               "maxBounce": (0,100), "maxSlope": (0,100), "roe": (-100,200), "roeBank": (-100,200),
+               "pm": (-100,100), "revG": (-100,1000), "epsG": (-100,1000), "de": (0,10000),
+               "cr": (0,100), "pe": (0.01,1000), "pbBank": (0.01,100), "mcap": (0,100000),
+               "rr": (.1,20), "atrMult": (0,20), "minActualRR": (.1,20)}
+
+
+def normalize_rules(user):
+    R = dict(DEF_RULES)
+    for k, v in (user.items() if isinstance(user, dict) else []):
+        if k not in R:
+            continue
+        if isinstance(R[k], bool) and isinstance(v, bool):
+            R[k] = v
+        elif k in RULE_BOUNDS and finite(v) and RULE_BOUNDS[k][0] <= v <= RULE_BOUNDS[k][1]:
+            R[k] = v
+    R["strict"] = True
+    if R["minBounce"] > R["maxBounce"]:
+        R["minBounce"], R["maxBounce"] = DEF_RULES["minBounce"], DEF_RULES["maxBounce"]
+    if R["rsiLow"] >= R["rsiTurn"]:
+        R["rsiLow"], R["rsiTurn"] = DEF_RULES["rsiLow"], DEF_RULES["rsiTurn"]
+    return R
 
 
 def load_rules():
-    R = dict(DEF_RULES)
     try:
         with open(RULES_FILE, encoding="utf-8") as f:
-            user = json.load(f)
-        for k, v in user.items():
-            if k not in R:
-                continue
-            if isinstance(R[k], bool):
-                if isinstance(v, bool):
-                    R[k] = v
-            elif isinstance(v, (int, float)) and not isinstance(v, bool):
-                R[k] = v
-    except Exception:
-        pass
-    return R
+            return normalize_rules(json.load(f))
+    except (OSError, ValueError):
+        return dict(DEF_RULES)
 
 
 def pick_up_downloaded_rules():
@@ -706,132 +838,161 @@ def fp(v):
     return f"{v:,.{d}f}"
 
 
-def run_alerts(stocks, fx, R, settings):
+def run_alerts(stocks, fx, R, settings, now=None):
+    now = time.time() if now is None else now
+    stamp = datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="minutes")
+    today = datetime.fromtimestamp(now, timezone.utc).date()
     try:
         with open(STATE_FILE, encoding="utf-8") as f:
             state = json.load(f)
-    except Exception:
-        state = {"active": {}, "closed": [], "log": []}
+    except (OSError, ValueError):
+        state = {}
     active, closed, log = state.get("active", {}), state.get("closed", []), state.get("log", [])
-    now = datetime.now().strftime("%Y-%m-%d %H:%M")
-    today = datetime.now().date()
-    new_entries, events = [], []
-    watched = {s["s"] for s in stocks}
-    for sym in [k for k in active if k not in watched]:
-        del active[sym]  # หุ้นที่เอาออกจากรายชื่อแล้ว เลิกติดตาม
+    days = state.get("lastSignalDay", {})
+    events = []
+    available = {s["s"]: s for s in stocks}
+    # Old signals claimed a hypothetical fill at a historical trigger. Archive rather
+    # than mix legacy and new reference-price accounting or silently invent fills.
+    if state.get("schemaVersion") != DATA_SCHEMA:
+        for sym, old in list(active.items()):
+            old.update(end="legacy_unverified", endAt=stamp)
+            closed.insert(0, old)
+            if sym in available:
+                days[sym] = last_date(available[sym])
+        active = {}
     for s in stocks:
-        c = s.get("c") or []
-        if len(c) < 30:
-            continue
         sym, name = s["s"], s.get("n") or s["s"]
-        t = tech(c)
-        px = t["last"]
+        if not price_fresh(s, now) or len(s.get("c") or []) < 30:
+            continue
+        px, qt, day = s.get("px"), s.get("qAt"), last_date(s)
+        if not finite(px) or px <= 0:
+            continue
         sg = active.get(sym)
         if sg:
-            hit = sg.setdefault("hit", [])
+            if qt <= (sg.get("lastQuoteAt") or 0):
+                continue
+            sg["lastQuoteAt"], sg["last"] = qt, px
             done = None
-            if "tp1" not in hit and px >= sg["tp1"]:
-                hit.append("tp1")
-                sg["stop0"], sg["stop"] = sg["stop"], sg["entry"]
-                events.append(("ถึงเป้าหมายแรก (TP1)", f"{name} ({sym}) ราคา {fp(px)} ถึงเป้าหมายแรก {fp(sg['tp1'])} กำไร {(px/sg['entry']-1)*100:+.1f}% จากจุดเข้า {fp(sg['entry'])} แอปเลื่อนจุดตัดขาดทุนขึ้นมาที่ราคาจุดเข้าแล้ว"))
-            if px >= sg["tp2"]:
-                done = "tp2"
-                events.append(("ถึงเป้าหมายที่สอง (TP2)", f"{name} ({sym}) ราคา {fp(px)} ถึงเป้าหมายที่สอง {fp(sg['tp2'])} กำไร {(px/sg['entry']-1)*100:+.1f}%"))
-            elif px <= sg["stop"]:
-                done = "stop"
-                lab = "กลับมาที่ราคาจุดเข้า" if "tp1" in hit else "หลุดจุดตัดขาดทุน"
-                events.append((lab, f"{name} ({sym}) ราคา {fp(px)} ต่ำกว่า {fp(sg['stop'])} ({(px/sg['entry']-1)*100:+.1f}% จากจุดเข้า)"))
+            if any(d > sg["signalDay"] for d in s.get("splitDays", [])):
+                done = "split_review"
             else:
-                try:
-                    if (today - datetime.strptime(sg["at"][:10], "%Y-%m-%d").date()).days > 120:
-                        done = "expired"
-                except Exception:
-                    pass
-            sg["last"] = px
+                hit = sg.setdefault("hit", [])
+                if "tp1" not in hit and px >= sg["tp1"]:
+                    hit.append("tp1")
+                    sg["stop0"], sg["stop"] = sg["stop"], sg["entry"]
+                    events.append(("สัญญาณแตะ TP1 (จำลอง)", f"{name} ({sym}) ราคาที่ตรวจพบ {fp(px)} {sg['cur']} แตะเป้าหมาย {fp(sg['tp1'])}; ปรับ SL จำลองเป็นราคาอ้างอิง ไม่ใช่คำสั่งขายจริง"))
+                if px >= sg["tp2"]:
+                    done = "tp2"
+                elif px <= sg["stop"]:
+                    done = "stop"
+                elif (today - datetime.fromisoformat(sg["at"]).date()).days > 120:
+                    done = "expired"
             if done:
-                sg["end"], sg["endAt"], sg["endPx"] = done, now, px
+                sg.update(end=done, endAt=stamp, endPx=px)
                 closed.insert(0, sg)
                 del active[sym]
+                events.append(("ปิดสัญญาณจำลอง", f"{name} ({sym}) {done}: ราคาที่ตรวจพบ {fp(px)} {sg['cur']} ไม่ใช่ราคาที่ขายจริง"))
             continue
+        if days.get(sym, 0) >= day or not fund_fresh(s, now):
+            continue
+        t = tech(s)
         st = status(t, R)
-        if st == "turn" and fund_pass(s, R, fx):
-            lv = levels(t, st, R)
-            sg = {"s": sym, "n": name, "at": now, "px": px, "entry": lv["entry"], "stop": lv["stop"],
-                  "tp1": lv["tp1"], "tp2": lv["tp2"], "hit": [], "last": px, "cur": s.get("cur") or s.get("pcur") or ""}
-            active[sym] = sg
-            new_entries.append(sg)
-    first_run = not state.get("started")
-    if new_entries:
-        if len(new_entries) <= 3:
-            for sg in new_entries:
-                events.insert(0, ("ถึงจุดเข้า", f"{sg['n']} ({sg['s']}) ราคา {fp(sg['px'])} ผ่านจุดเข้า {fp(sg['entry'])} | ตัดขาดทุน {fp(sg['stop'])} | TP1 {fp(sg['tp1'])} TP2 {fp(sg['tp2'])}"))
-        else:
-            names = ", ".join(sg["s"] for sg in new_entries[:12])
-            more = f" และอีก {len(new_entries)-12} ตัว" if len(new_entries) > 12 else ""
-            events.insert(0, (f"{len(new_entries)} หุ้นถึงจุดเข้า" + (" (เริ่มติดตามครั้งแรก)" if first_run else ""),
-                              f"{names}{more} ดูราคาเข้า ตัดขาดทุน และเป้าหมายในแอป"))
+        if st != "turn" or not fund_pass(s, R, fx):
+            continue
+        lv = levels(t, st, R)
+        r = actual_rr(lv, px)
+        if r is None or px < lv["entry"] or r < R["minActualRR"]:
+            continue
+        # Reference price is the quote we actually observed, not a retroactive fill.
+        sg = {"s": sym, "n": name, "at": stamp, "signalDay": day, "px": px,
+              "entry": px, "trigger": lv["entry"], "stop": lv["stop"], "tp1": lv["tp1"],
+              "tp2": lv["tp2"], "rr": r, "hit": [], "last": px, "lastQuoteAt": qt,
+              "cur": s.get("pcur") or s.get("cur") or "", "simulated": True}
+        active[sym] = sg
+        days[sym] = day
+        events.append(("พบสัญญาณกลับตัว (ไม่ใช่การซื้อจริง)",
+                       f"{name} ({sym}) {'คริปโต: ราคาเท่านั้น | ' if s.get('seg') == 'crypto' else ''}อ้างอิง {fp(px)} {sg['cur']} | trigger {fp(lv['entry'])} | SL {fp(lv['stop'])} | TP1 {fp(lv['tp1'])} | R/R {r:.2f}"))
+    # Missing from a partial refresh is not evidence the user removed a symbol.
     for title, msg in events:
         notify(title, msg, settings)
-        log.insert(0, {"at": now, "t": title, "m": msg})
-    state = {"started": state.get("started") or now, "active": active, "closed": closed[:60], "log": log[:80], "checkedAt": now}
+        log.insert(0, {"at": stamp, "t": title, "m": msg})
+    state = {"schemaVersion": DATA_SCHEMA, "started": state.get("started") or stamp,
+             "active": active, "closed": closed[:60], "log": log[:80],
+             "lastSignalDay": days, "checkedAt": stamp}
     with open(STATE_FILE + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(state, f, ensure_ascii=False)
+        json.dump(state, f, ensure_ascii=False, allow_nan=False)
     os.replace(STATE_FILE + ".tmp", STATE_FILE)
-    if not events:
-        print(f"ตรวจแจ้งเตือนแล้ว ({now}) ไม่มีหุ้นถึงจุดเข้า เป้าหมาย หรือจุดตัดขาดทุนใหม่ กำลังติดตาม {len(active)} ตัว")
+    print(f"ตรวจแจ้งเตือนแล้ว ({stamp}) {len(events)} เหตุการณ์; ติดตาม {len(active)} สัญญาณจำลอง")
     return state
 
+
 # ---------------------------------------------------------------- quick price check
-def apply_quote(rec, px, day):
-    """ใส่ราคาล่าสุดเข้าไปในชุดราคาของหุ้น (วันเดียวกันแทนที่ วันใหม่ต่อท้าย)"""
-    al = "0123456789abcdefghijklmnopqrstuvwxyz"
-    last = last_date(rec)
-    if day == last:
-        rec["c"][-1] = sig(px, 5)
-    elif day > last:
-        gap = (datetime.strptime(str(day), "%Y%m%d") - datetime.strptime(str(last), "%Y%m%d")).days
-        rec["c"].append(sig(px, 5))
-        rec["dg"] = rec.get("dg", "") + al[min(35, gap)]
-        while len(rec["c"]) > PRICE_DAYS_KEEP:
-            first_gap = al.index(rec["dg"][0])
-            d0 = datetime.strptime(str(rec["d0"]), "%Y%m%d") + timedelta(days=first_gap)
-            rec["d0"] = int(d0.strftime("%Y%m%d"))
-            rec["dg"] = rec["dg"][1:]
-            rec["c"].pop(0)
-    rec["px"] = sig(px, 6)
+def apply_quote(rec, px, day, tm, checked=None):
+    checked = time.time() if checked is None else checked
+    if not finite(px) or px <= 0 or not finite(tm) or tm > checked+300 or tm < (rec.get("qAt") or 0):
+        return False
+    rec.update(px=sig(px, 8), qAt=int(tm), qCheckedAt=int(checked), quoteDay=day)
+    return True
 
 
 def quick_prices(yf, syms):
-    ok = 0
+    ok, refresh = 0, []
     for i in range(0, len(syms), 40):
-        chunk = syms[i:i + 40]
+        chunk = syms[i:i+40]
         q = ",".join(urllib.parse.quote(s) for s in chunk)
         try:
             js = yf.get_json(f"{Q1}/v7/finance/quote?symbols={q}"
-                             "&fields=regularMarketPrice,regularMarketTime,gmtOffSetMilliseconds,currency", need_crumb=True)
+                             "&fields=regularMarketPrice,regularMarketTime,gmtOffSetMilliseconds,currency,marketState,exchangeTimezoneName",
+                             need_crumb=True)
         except Exception as e:
             print("ดึงราคาล่าสุดไม่สำเร็จบางส่วน:", str(e)[:80])
             continue
         for r in ((js or {}).get("quoteResponse") or {}).get("result") or []:
             sym, px, tm = r.get("symbol"), r.get("regularMarketPrice"), r.get("regularMarketTime")
-            if not sym or not isinstance(px, (int, float)) or not tm:
+            if sym not in chunk or not finite(px) or not finite(tm):
                 continue
             rec = load_cache(sym)
             if not rec or not rec.get("c") or "d0" not in rec:
                 continue
-            off = (r.get("gmtOffSetMilliseconds") or 0) / 1000
-            day = int(datetime.fromtimestamp(tm + off, tz=timezone.utc).strftime("%Y%m%d"))
-            apply_quote(rec, px, day)
+            meta = {"exchangeTimezoneName": r.get("exchangeTimezoneName") or rec.get("tz"),
+                    "gmtoffset": (r.get("gmtOffSetMilliseconds") or 0)/1000}
+            day = int(exchange_day(tm, meta))
+            if not apply_quote(rec, px, day, tm):
+                continue
             save_cache(sym, rec)
             ok += 1
-        time.sleep(0.3)
+            prev = last_date(rec)
+            state = r.get("marketState")
+            if is_crypto_sym(sym):
+                # At UTC midnight the preceding crypto candle is complete.
+                needs = datetime.strptime(str(day), "%Y%m%d") - datetime.strptime(str(prev), "%Y%m%d") > timedelta(days=1)
+            else:
+                needs = day > prev and (state in ("POST","POSTPOST","CLOSED","PRE","PREPRE") or
+                                        day < int(exchange_day(time.time(), meta)))
+            if needs:
+                refresh.append((sym, rec.get("seg") or ""))
+        time.sleep(.3)
+    # Refresh daily OHLC only after a completed session; latest quote stays separate.
+    if refresh:
+        fetch_all(yf, refresh, False, prices_only=True)
     return ok
 
-def fetch_all(yf, todo, full):
+
+def fetch_all(yf, todo, full, prices_only=False):
     ok, bad = 0, []
     t0 = time.time()
     with ThreadPoolExecutor(max_workers=WORKERS) as ex:
-        futs = {ex.submit(one, yf, s, g, full): s for s, g in todo}
+        def work(s, g):
+            if not prices_only:
+                return one(yf, s, g, full)
+            rec = load_cache(s) or {}
+            prices = fetch_prices(yf, s)
+            if (rec.get("qAt") or 0) > (prices.get("qAt") or 0):
+                for k in ("px","qAt","qCheckedAt","quoteDay"):
+                    prices[k] = rec.get(k)
+            rec.update(prices)
+            save_cache(s, rec)
+        futs = {ex.submit(work, s, g): s for s, g in todo}
         for i, fu in enumerate(as_completed(futs), 1):
             s = futs[fu]
             try:
@@ -860,20 +1021,20 @@ def collect(tick):
         r = load_cache(s)
         if not r or not r.get("c"):
             continue
-        if "d" in r:  # แคชแบบเก่า
-            r.pop("d", None)
-            if "d0" not in r:
-                continue
+        if "d0" not in r and not r.get("d"):
+            continue
         if g:
             r["seg"] = g
         stocks.append(r)
     return stocks
 
 
-def write_outputs(stocks, fx, alert_state, quiet=False):
+def write_outputs(stocks, fx, alert_state, quiet=False, rules=None):
     last_day = max((last_date(r) for r in stocks if r.get("d0")), default=None)
     out = {
         "source": "Yahoo Finance",
+        "schemaVersion": DATA_SCHEMA,
+        "alertRules": rules or load_rules(),
         "builtAt": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "lastPriceDay": str(last_day) if last_day else "",
         "fx": fx,
@@ -884,7 +1045,7 @@ def write_outputs(stocks, fx, alert_state, quiet=False):
                           "closed": alert_state.get("closed", [])[:30],
                           "log": alert_state.get("log", [])[:30],
                           "checkedAt": alert_state.get("checkedAt", "")}
-    js = json.dumps(out, ensure_ascii=False, separators=(",", ":"))
+    js = json.dumps(out, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     for name, body in (("stocks.json", js), ("data.js", "window.STOCK_DATA=" + js + ";\n")):
         p = os.path.join(DATA_DIR, name)
         with open(p + ".tmp", "w", encoding="utf-8") as f:
@@ -948,7 +1109,7 @@ def main():
     bad = []
     try:
         if quick:
-            missing = [(s, g) for s, g in tick if not load_cache(s)]
+            missing = [(s, g) for s, g in tick if (load_cache(s) or {}).get("priceSchema") != DATA_SCHEMA]
             if missing:
                 print(f"มีหุ้นใหม่ในรายชื่อ {len(missing)} ตัว กำลังดึงข้อมูลเต็ม", flush=True)
                 _, bad = fetch_all(yf, missing, False)
@@ -964,14 +1125,17 @@ def main():
             else:
                 todo = tick
             print(f"กำลังดึงข้อมูล {len(todo)} หุ้นจาก Yahoo Finance ... (ใช้เวลาประมาณ {max(1, len(todo)//40)} ถึง {max(2, len(todo)//15)} นาที)")
-            _, bad = fetch_all(yf, todo, full)
-            if not only:
+            count, bad = fetch_all(yf, todo, full)
+            if not only and count > 0:
                 info["fullAt"] = datetime.now().strftime("%Y-%m-%d %H:%M")
     except SSLProblem:
         ssl_help()
         return 2
 
     stocks = collect(tick)
+    if not stocks:
+        print("ไม่มีข้อมูลราคาที่ใช้ได้ ไม่สร้างเว็บข้อมูลเปล่า")
+        return 1
     curs = {r.get("cur") or r.get("pcur") for r in stocks} | {r.get("fcur") for r in stocks}
     curs -= {"", None}
     if quick and info.get("fx") and all(c in info["fx"] for c in curs):
@@ -981,8 +1145,9 @@ def main():
         info["fx"] = fx
     with open(INFO_FILE, "w", encoding="utf-8") as f:
         json.dump(info, f)
-    alert_state = run_alerts(stocks, fx, load_rules(), settings) if stocks else None
-    last_day = write_outputs(stocks, fx, alert_state, quiet=alerts_mode)
+    rules = load_rules()
+    alert_state = run_alerts(stocks, fx, rules, settings) if stocks else None
+    last_day = write_outputs(stocks, fx, alert_state, quiet=alerts_mode, rules=rules)
     if not alerts_mode:
         print(f"\nเสร็จแล้ว: มีข้อมูล {len(stocks)} หุ้น (ราคาล่าสุดวันที่ {last_day})")
     if bad:
@@ -993,6 +1158,8 @@ def main():
 
 
 def last_date(r):
+    if r.get("d"):
+        return int(r["d"][-1])
     al = "0123456789abcdefghijklmnopqrstuvwxyz"
     dt = datetime.strptime(str(r["d0"]), "%Y%m%d")
     dt += timedelta(days=sum(al.index(ch) for ch in r.get("dg", "")))
