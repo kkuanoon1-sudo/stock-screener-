@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 import investment as inv
 import backtest as bt
 import filing_audit as faudit
+import strategy_validation as sv
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(HERE, "data")
@@ -1180,6 +1181,7 @@ BACKTEST_CACHE = os.path.join(DATA_DIR,"backtest_cache.json")
 FORWARD_ARCHIVE = os.path.join(DATA_DIR,"forward_archive.json")
 BACKTEST_REPORT = os.path.join(DATA_DIR,"backtest_report.json")
 BENCHMARK_FILE = os.path.join(DATA_DIR,"benchmark_histories.json")
+VALIDATION_FILE = os.path.join(DATA_DIR,"strategy_validation.json")
 
 
 def read_json_file(path):
@@ -1209,7 +1211,7 @@ def update_benchmarks(yf,now):
     return {s:b.get("history") for s,b in bm.items()}
 
 
-def build_backtest(stocks,fx,rules,yf=None,capture=False):
+def build_backtest(stocks,fx,rules,yf=None,capture=False,validate=False):
     now=time.time()
     archive=read_json_file(FORWARD_ARCHIVE)
     if capture:
@@ -1218,6 +1220,16 @@ def build_backtest(stocks,fx,rules,yf=None,capture=False):
     bm=update_benchmarks(yf,now) if yf else {s:b.get("history") for s,b in read_json_file(BENCHMARK_FILE).items()}
     report,cache=bt.report(stocks,bm,rules,read_json_file(BACKTEST_CACHE),archive,now)
     write_json_file(BACKTEST_CACHE,cache)
+    validation=read_json_file(VALIDATION_FILE)
+    today=datetime.fromtimestamp(now,timezone.utc).date()
+    valid=validation.get("version")==sv.VERSION and validation.get("rulesKey")==bt.rules_key(rules)
+    try: validation_age=(today-datetime.strptime(validation.get("asOf",""),"%Y-%m-%d").date()).days
+    except (TypeError,ValueError):validation_age=999
+    if validate and report["tested"] and (not valid or validation.get("status")!="available" or not 0<=validation_age<7):
+        try:
+            validation=sv.report(stocks,bm,rules,today);write_json_file(VALIDATION_FILE,validation);valid=True
+        except Exception as e: print("Strategy validation unavailable:",type(e).__name__,str(e)[:100])
+    report["validation"]=validation if valid else None
     write_json_file(BACKTEST_REPORT,report)
     return report
 
@@ -1228,6 +1240,13 @@ def main():
     alerts_mode = "--alerts" in args
     only = [a.upper() for a in args if not a.startswith("--")]
     os.makedirs(DATA_DIR, exist_ok=True)
+    if "--validate-strategy" in args:
+        stocks=collect(read_tickers(TICKERS_FILE))
+        bm={s:b.get("history") for s,b in read_json_file(BENCHMARK_FILE).items()}
+        result=sv.report(stocks,bm,load_rules(),datetime.now(timezone.utc).date())
+        write_json_file(VALIDATION_FILE,result)
+        print(json.dumps({k:v for k,v in result.items() if k!="folds"},ensure_ascii=False))
+        return 0 if result["status"]=="available" else 2
     try:
         os.remove(NEW_ALERTS_FILE)
     except OSError:
@@ -1313,7 +1332,7 @@ def main():
     enrich_stocks(stocks,fx,fetch_filings=True)
     alert_state = run_alerts(stocks, fx, rules, settings) if stocks else None
     try:
-        backtest_report = build_backtest(stocks,fx,rules,yf,capture=True)
+        backtest_report = build_backtest(stocks,fx,rules,yf,capture=True,validate=not quick)
     except Exception as e:
         print(f"Backtest unavailable: {type(e).__name__}: {e}")
         backtest_report = None
