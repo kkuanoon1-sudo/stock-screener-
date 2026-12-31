@@ -550,7 +550,8 @@ DEF_RULES = {"minDrop": 15, "rsiLow": 35, "rsiTurn": 40, "minBounce": 3, "maxBou
              "epsGOn": False, "epsG": 0, "deOn": True, "de": 150, "crOn": False, "cr": 1, "fcfOn": True,
              "histOn": True, "valOn": True, "pe": 30, "pbBank": 2, "mcap": 2, "strict": True,
              "rr": 2, "atrMult": 1, "minActualRR": 1.5, "intelligenceOn": True, "minQualityScore": 70, "minCoverage": 75,
-             "confirmVolume": False, "minVolumeRatio": 1.2, "confirmMacd": False}
+             "confirmVolume": False, "minVolumeRatio": 1.2, "confirmMacd": False,
+             "minLongScore": 75, "minLongCoverage": 85, "longTermAlerts": False}
 RULES_FILE = os.path.join(HERE, "alert_rules.json")
 STATE_FILE = os.path.join(DATA_DIR, "alerts_state.json")
 SETTINGS_FILE = os.path.join(HERE, "alert_settings.txt")
@@ -783,7 +784,7 @@ RULE_BOUNDS = {"minDrop": (0,95), "rsiLow": (0,100), "rsiTurn": (0,100), "minBou
                "maxBounce": (0,100), "maxSlope": (0,100), "roe": (-100,200), "roeBank": (-100,200),
                "pm": (-100,100), "revG": (-100,1000), "epsG": (-100,1000), "de": (0,10000),
                "cr": (0,100), "pe": (0.01,1000), "pbBank": (0.01,100), "mcap": (0,100000),
-               "rr": (.1,20), "atrMult": (0,20), "minActualRR": (.1,20), "minQualityScore": (0,100), "minCoverage": (75,100), "minVolumeRatio": (.1,20)}
+               "rr": (.1,20), "atrMult": (0,20), "minActualRR": (.1,20), "minQualityScore": (0,100), "minCoverage": (75,100), "minVolumeRatio": (.1,20), "minLongScore": (70,100), "minLongCoverage": (85,100)}
 
 
 def normalize_rules(user):
@@ -947,6 +948,44 @@ def confirm_technical(s,R):
             not R["confirmMacd"] or (finite(t.get("macd")) and finite(t.get("macdSignal")) and t["macd"]>t["macdSignal"]))
 
 
+def long_term_status(s,R,fx,now=None):
+    """Independent research watch state, never a trade, stop, or portfolio instruction."""
+    now=time.time() if now is None else now
+    k=inv.regime(s);v=s.get("valuation") or {};intel=s.get("intelligence") or {}
+    if k in ("crypto","etf","financial"):return "not_applicable"
+    if (s.get("filingAudit") or {}).get("status")=="conflict":return "conflict"
+    if not price_fresh(s,now) or not fund_fresh(s,now):return "stale"
+    if not fund_pass(s,R,fx) or not (finite(intel.get("score")) and intel["score"]>=R["minLongScore"] and finite(intel.get("coverage")) and intel["coverage"]>=R["minLongCoverage"]):return "quality"
+    if v.get("version")!=1 or v.get("status")!="verified_basis" or v.get("currency")!=(s.get("pcur") or s.get("cur")):return "unverified_value"
+    if k!="reit" and (s.get("filingAudit") or {}).get("status")!="verified":return "unverified_value"
+    try:age=(datetime.fromtimestamp(now,timezone.utc).date()-datetime.strptime(v["asOf"],"%Y-%m-%d").date()).days
+    except (KeyError,ValueError,TypeError):return "unverified_value"
+    if not 0<=age<3 or not finite(v.get("entryMax")) or v["entryMax"]<=0 or not finite(s.get("px")) or s["px"]<=0:return "unverified_value"
+    return "candidate" if s["px"]<=v["entryMax"] else "watch"
+
+
+def long_term_events(stocks,R,fx,prior,now):
+    """Opt-in, separate state; no pseudo-fill, SL or TP. Cooldown seven calendar days.
+    Preserve last known qualification on stale/missing refresh instead of re-alerting.
+    """
+    if not R.get("longTermAlerts"):return prior,[]
+    today=datetime.fromtimestamp(now,timezone.utc).date()
+    events=[]
+    for s in stocks:
+        sym=s["s"];st=long_term_status(s,R,fx,now)
+        if st in ("stale","unverified_value","not_applicable"):continue
+        old=prior.get(sym,{})
+        try:elapsed=(today-datetime.strptime(old.get("notified",""),"%Y-%m-%d").date()).days
+        except (ValueError,TypeError):elapsed=999
+        new=st=="candidate" and old.get("status")!="candidate" and elapsed>=7
+        notified=today.isoformat() if new else old.get("notified")
+        prior[sym]={"status":st,"notified":notified}
+        if new:
+            v=s["valuation"]
+            events.append(("เฝ้าดูลงทุนระยะยาว (ไม่ใช่คำสั่งซื้อ)",f"{s.get('n') or sym} ({sym}) ราคาอ้างอิง {fp(s['px'])} {v['currency']} ไม่เกินเพดานสมมติ {fp(v['entryMax'])}; คะแนน {s['intelligence']['score']}. ตรวจงบและสมมติฐานก่อนตัดสินใจ"))
+    return prior,events
+
+
 def run_alerts(stocks, fx, R, settings, now=None):
     now = time.time() if now is None else now
     stamp = datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="minutes")
@@ -959,6 +998,7 @@ def run_alerts(stocks, fx, R, settings, now=None):
     active, closed, log = state.get("active", {}), state.get("closed", []), state.get("log", [])
     days = state.get("lastSignalDay", {})
     events = []
+    long_seen,long_events=long_term_events(stocks,R,fx,state.get("longTermSeen",{}),now)
     available = {s["s"]: s for s in stocks}
     # Old signals claimed a hypothetical fill at a historical trigger. Archive rather
     # than mix legacy and new reference-price accounting or silently invent fills.
@@ -1019,7 +1059,7 @@ def run_alerts(stocks, fx, R, settings, now=None):
               "cur": s.get("pcur") or s.get("cur") or "", "simulated": True}
         active[sym] = sg
         days[sym] = day
-        events.append(("พบสัญญาณกลับตัว (ไม่ใช่การซื้อจริง)",
+        events.append(("สัญญาณเทรดกลับตัว (ไม่ใช่การซื้อจริง)",
                        f"{name} ({sym}) {'คริปโต: ราคาเท่านั้น | ' if s.get('seg') == 'crypto' else ''}อ้างอิง {fp(px)} {sg['cur']} | trigger {fp(lv['entry'])} | SL {fp(lv['stop'])} | TP1 {fp(lv['tp1'])} | R/R {r:.2f}"))
     # Missing from a partial refresh is not evidence the user removed a symbol.
     for title, msg in events:
@@ -1028,9 +1068,11 @@ def run_alerts(stocks, fx, R, settings, now=None):
         notify(f"{len(events)} เหตุการณ์สัญญาณจำลอง", " | ".join(f"{a}: {b}" for a,b in events[:8])+" | ดูเหตุการณ์ทั้งหมดในแอป",settings)
     else:
         for title,msg in events:notify(title,msg,settings)
+    for title,msg in long_events:
+        log.insert(0,{"at":stamp,"t":title,"m":msg});notify(title,msg,settings)
     state = {"schemaVersion": DATA_SCHEMA, "started": state.get("started") or stamp,
              "active": active, "closed": closed[:60], "log": log[:80],
-             "lastSignalDay": days, "checkedAt": stamp}
+             "lastSignalDay": days, "longTermSeen": long_seen, "checkedAt": stamp}
     with open(STATE_FILE + ".tmp", "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, allow_nan=False)
     os.replace(STATE_FILE + ".tmp", STATE_FILE)
@@ -1342,6 +1384,7 @@ def main():
     except Exception as e:
         print(f"Backtest unavailable: {type(e).__name__}: {e}")
         backtest_report = None
+    for s in stocks:s["longTermStatus"]=long_term_status(s,rules,fx)
     last_day = write_outputs(stocks, fx, alert_state, quiet=alerts_mode, rules=rules, backtest_report=backtest_report)
     if not alerts_mode:
         print(f"\nเสร็จแล้ว: มีข้อมูล {len(stocks)} หุ้น (ราคาล่าสุดวันที่ {last_day})")

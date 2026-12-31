@@ -12,6 +12,8 @@ const ctx=vm.createContext({document,window,location:{protocol:'file:'},localSto
  matchMedia:()=>({matches:true}),performance:{now:()=>0},requestAnimationFrame(){},ResizeObserver:class{observe(){}},
  Date,URL,Blob:class{},CSS:{escape:x=>x},console,setTimeout(){},clearTimeout(){},scrollTo(){}});
 vm.runInContext(body.replace(/}\s*$/,`
+state.view='long';render();
+if(window.STOCK_DATA.expectLong) {if(!document.getElementById('list').innerHTML.includes('ถึงโซนเฝ้าดูถือยาว')) throw Error('long-term candidate card missing');}
 state.view='all';render();openDetail(DATA.stocks[0].s);rulesForm();renderBacktest();
 }`),ctx);
 assert(elements.list.innerHTML.includes(input.stocks[0].s),'stock card missing');
