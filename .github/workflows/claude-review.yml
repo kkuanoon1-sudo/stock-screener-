@@ -14,6 +14,7 @@ jobs:
     timeout-minutes: 75
     env:
       TZ: Asia/Bangkok
+      RUN_DIRS: p3 p4
     steps:
       - uses: actions/checkout@v4
         with: {path: rv}
@@ -25,6 +26,8 @@ jobs:
         with: {ref: chatgpt/phase-2-intelligence, path: p2}
       - uses: actions/checkout@v4
         with: {ref: chatgpt/phase-3-backtest, path: p3}
+      - uses: actions/checkout@v4
+        with: {ref: claude/review-fixes, path: p4}
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - uses: actions/setup-node@v4
@@ -33,10 +36,10 @@ jobs:
       - name: Unit tests in each PR branch
         run: |
           mkdir -p logs
-          for d in p1 p2 p3; do (cd $d && python -m unittest discover -s tests > ../logs/$d-tests.log 2>&1; echo "$d tests exit $?" | tee -a ../logs/summary.txt); done
+          for d in p1 p2 p3 p4; do (cd $d && python -m unittest discover -s tests > ../logs/$d-tests.log 2>&1; echo "$d tests exit $?" | tee -a ../logs/summary.txt); done
       - name: Real Yahoo fetch with each version (first run = full)
         run: |
-          for d in p0 p1 p2 p3; do
+          for d in $RUN_DIRS; do
             s=$(date +%s); (cd $d && timeout 480 python -u update_data.py --alerts > ../logs/$d-run1.log 2>&1); e=$?
             echo "$d run1 exit $e seconds $(( $(date +%s)-s ))" | tee -a logs/summary.txt; sleep 30
           done
@@ -44,23 +47,26 @@ jobs:
         run: |
           s=$(date +%s); (cd p3 && timeout 300 python -u update_data.py --alerts > ../logs/p3-run2.log 2>&1); e=$?
           echo "p3 run2 exit $e seconds $(( $(date +%s)-s ))" | tee -a logs/summary.txt
+      - name: Raw Yahoo diagnostics
+        run: python rv/review/diag.py p4 > logs/diag.txt 2>&1 || true
       - name: Analyze
-        run: python rv/review/analyze.py out p0 p1 p2 p3 > logs/analyze.txt 2>&1 || true
+        run: python rv/review/analyze.py out $RUN_DIRS > logs/analyze.txt 2>&1 || true
       - name: Cross-check closes with Stooq
         run: python rv/review/stooq_check.py p3/data/stocks.json > out/stooq.json 2>&1 || true
       - name: Collect
         if: always()
         run: |
           mkdir -p out/data
-          for d in p0 p1 p2 p3; do mkdir -p out/data/$d; cp $d/data/stocks.json $d/data/alerts_state.json $d/data/backtest_report.json out/data/$d/ 2>/dev/null || true; done
+          for d in $RUN_DIRS; do mkdir -p out/data/$d; cp $d/data/stocks.json $d/data/alerts_state.json $d/data/backtest_report.json out/data/$d/ 2>/dev/null || true; done
           tail -n 40 logs/*.log > logs/tails.txt || true
       - name: Print results into the log (reviewer cannot download artifacts)
         if: always()
         run: |
-          ls -la p0/data p1/data p2/data p3/data | grep -v cache || true
+          ls -la p3/data p4/data | grep -v cache || true
+          cat logs/diag.txt || true
           du -sh p3/data/cache || true
           cat logs/summary.txt || true
-          tar -czf res.tgz out logs p3/data/cache p3/data/benchmark_histories.json p3/data/alerts_state.json p3/data/forward_archive.json p1/data/alerts_state.json 2>/dev/null || tar -czf res.tgz out logs
+          tar -czf res.tgz out logs
           ls -la res.tgz
           echo "=====BEGIN-RESULTS====="; base64 -w 4000 res.tgz; echo "=====END-RESULTS====="
       - uses: actions/upload-artifact@v4
