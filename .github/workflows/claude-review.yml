@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 60
     env:
       TZ: Asia/Bangkok
-      RUN_DIRS: q14
+      RUN_DIRS: q14 q15
     steps:
       - uses: actions/checkout@v4
         with: {path: rv}
@@ -26,6 +26,8 @@ jobs:
         with: {ref: chatgpt/phase-4c-valuation, path: q13}
       - uses: actions/checkout@v4
         with: {ref: chatgpt/phase-4d-long-term-signals, path: q14}
+      - uses: actions/checkout@v4
+        with: {ref: claude/review-fixes-4, path: q15}
       - name: Restore the production data cache (read-only)
         uses: actions/cache/restore@v4
         with:
@@ -44,7 +46,7 @@ jobs:
       - name: Real Yahoo update with each version, each starting from a copy of the production data
         run: |
           for d in $RUN_DIRS; do
-            rm -rf $d/data; cp -r data $d/data; rm -f $d/data/info.json
+            rm -rf $d/data; cp -r data $d/data; rm -f $d/data/build_info.json
             s=$(date +%s); (cd $d && timeout 1200 python -u update_data.py --alerts > ../logs/$d-run1.log 2>&1); e=$?
             echo "$d full exit $e seconds $(( $(date +%s)-s ))" | tee -a logs/summary.txt
             s=$(date +%s); (cd $d && timeout 300 python -u update_data.py --alerts > ../logs/$d-run2.log 2>&1); e=$?
@@ -60,7 +62,7 @@ jobs:
         run: |
           python3 - <<'PY' > logs/extra.txt 2>&1 || true
           import json,collections
-          for d in ("q14",):
+          for d in ("q14","q15"):
               D=json.load(open(f"{d}/data/stocks.json")); st=D["stocks"]
               fa=collections.Counter((s.get("filingAudit") or {}).get("status") for s in st)
               print(d,"filingAudit",dict(fa),"size",len(json.dumps(D,separators=(',',':'),ensure_ascii=False)))
@@ -78,7 +80,7 @@ jobs:
               if d=="q14":
                   ls=collections.Counter(s.get("longTermStatus") for s in st); print("  longTermStatus",dict(ls))
                   print("  candidates/watch",[(s["s"],s.get("longTermStatus")) for s in st if s.get("longTermStatus") in ("candidate","watch")])
-          for d in ("q14",):
+          for d in ("q14","q15"):
               try:
                   V=json.load(open(f"{d}/data/strategy_validation.json"))
                   print(d,"validation",V.get("status"),"eligible",V.get("eligible"),"baseline",V.get("baseline"),"selected",V.get("selected"))
