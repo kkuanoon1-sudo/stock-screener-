@@ -29,5 +29,11 @@
   "strict": true,
   "rr": 2,
   "atrMult": 1,
-  "minActualRR": 1.5
+  "minActualRR": 1.5,
+  "intelligenceOn": true,
+  "minQualityScore": 70,
+  "minCoverage": 75,
+  "confirmVolume": false,
+  "minVolumeRatio": 1.2,
+  "confirmMacd": false
 }
