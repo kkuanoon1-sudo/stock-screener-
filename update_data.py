@@ -19,6 +19,8 @@ import urllib.request, urllib.parse, urllib.error, http.cookiejar
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
+import investment as inv
+import backtest as bt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(HERE, "data")
@@ -44,7 +46,7 @@ UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
 SEG_KEYS = ["tech", "semi", "bank", "fin", "health", "staples", "discr",
-            "comm", "energy", "indus", "util", "mat", "reit", "crypto"]
+            "comm", "energy", "indus", "util", "mat", "reit", "crypto", "etf"]
 CRYPTO_NAMES = {"BTC-USD": "Bitcoin", "ETH-USD": "Ethereum"}
 
 
@@ -260,6 +262,8 @@ QS_MODULES = "price,summaryDetail,defaultKeyStatistics,financialData,assetProfil
 TS_FIELDS = ["TotalRevenue", "NetIncome", "NetIncomeCommonStockholders",
              "FreeCashFlow", "OperatingCashFlow", "StockholdersEquity",
              "TotalDebt", "DilutedEPS"]
+TS_EXTRA = ["OperatingIncome", "TaxRateForCalcs", "InvestedCapital", "RepurchaseOfCapitalStock", "IssuanceOfCapitalStock"]
+INTEL_SCHEMA = 1
 
 
 def fetch_annual_financials(yf, sym):
@@ -296,6 +300,7 @@ def fetch_annual_financials(yf, sym):
             print(f"  {sym}: annual {','.join(fields)}: {str(e)[:100]}")
 
     request(TS_FIELDS)
+    request(TS_EXTRA)
     for field in ("TotalRevenue", "DilutedEPS"):
         if len(series.get(field, {})) < 3:
             request([field])
@@ -328,7 +333,9 @@ def fetch_annual_financials(yf, sym):
     return {"years": [int(d[:4]) for d in dates], "periods": dates,
             "rev": col("TotalRevenue"), "ni": col("NetIncome", "NetIncomeCommonStockholders"),
             "fcf": col("FreeCashFlow"), "ocf": col("OperatingCashFlow"),
-            "eq": col("StockholdersEquity"), "debt": col("TotalDebt"), "eps": col("DilutedEPS")}
+            "eq": col("StockholdersEquity"), "debt": col("TotalDebt"), "eps": col("DilutedEPS"),
+            "opIncome": col("OperatingIncome"), "taxRate": col("TaxRateForCalcs"),
+            "invested": col("InvestedCapital"), "repurchases": col("RepurchaseOfCapitalStock"), "issuance": col("IssuanceOfCapitalStock")}
 
 
 def fetch_fundamentals(yf, sym):
@@ -345,6 +352,7 @@ def fetch_fundamentals(yf, sym):
     fd = res.get("financialData") or {}
     ap = res.get("assetProfile") or {}
     f = {
+        "quoteType": pr.get("quoteType") or "",
         "n": pr.get("longName") or pr.get("shortName") or sym,
         "ex": pr.get("exchangeName") or "",
         "cur": pr.get("currency") or sd.get("currency") or "",
@@ -381,6 +389,7 @@ def fetch_fundamentals(yf, sym):
     }
     f["fin"] = fetch_annual_financials(yf, sym)
     f["fundSchema"] = DATA_SCHEMA
+    f["intelSchema"] = INTEL_SCHEMA
     for k, v in list(f.items()):
         if isinstance(v, float):
             f[k] = sig(v)
@@ -400,7 +409,7 @@ def exchange_day(epoch, meta):
 def fetch_prices(yf, sym, now=None):
     now = time.time() if now is None else now
     q = urllib.parse.quote(sym)
-    js = yf.get_json(f"{Q1}/v8/finance/chart/{q}?range=2y&interval=1d&includePrePost=false&events=div%2Csplit")
+    js = yf.get_json(f"{Q1}/v8/finance/chart/{q}?range=5y&interval=1d&includePrePost=false&events=div%2Csplit")
     res = (((js or {}).get("chart") or {}).get("result") or [None])[0]
     if not res:
         err = ((js or {}).get("chart") or {}).get("error") or {}
@@ -410,7 +419,7 @@ def fetch_prices(yf, sym, now=None):
     meta = res.get("meta") or {}
     today = exchange_day(now, meta)
     regular_end = ((meta.get("currentTradingPeriod") or {}).get("regular") or {}).get("end")
-    bars = {}
+    bars, starts = {}, {}
     for i, t in enumerate(ts):
         if not finite(t) or t > now:
             continue
@@ -427,7 +436,9 @@ def fetch_prices(yf, sym, now=None):
         if not all(finite(x) and x > 0 for x in (o, h, l, c)) or h < max(o, c, l) or l > min(o, c):
             continue
         bars[day] = (o, h, l, c, v if finite(v) and v >= 0 else None)
-    d = sorted(bars)[-PRICE_DAYS_KEEP:]
+        starts[day] = int(t)
+    all_days = sorted(bars)
+    d = all_days[-PRICE_DAYS_KEEP:]
     if len(d) < 30:
         raise RuntimeError("ราคาปิด OHLC ย้อนหลังน้อยเกินไป")
     cols = list(zip(*(bars[day] for day in d)))
@@ -439,13 +450,21 @@ def fetch_prices(yf, sym, now=None):
     split_days = sorted({exchange_day(x.get("date"), meta) for x in
                          ((res.get("events") or {}).get("splits") or {}).values()
                          if finite(x.get("date"))})
+    dividends = [{"day": int(exchange_day(x["date"], meta)), "amount": x["amount"]}
+                 for x in ((res.get("events") or {}).get("dividends") or {}).values()
+                 if finite(x.get("date")) and finite(x.get("amount")) and x["amount"] >= 0]
     out = {"d0": int(d[0]), "d": [int(x) for x in d], "dg": gaps(d),
-           **{k: [sig(v, 8) for v in col] for k, col in zip(("o","h","l","c","v"),cols)},
+           # Yahoo daily prices carry about 6 significant digits; more only adds float noise and size.
+           **{k: [sig(v, 6 if k != "v" else 8) for v in col] for k, col in zip(("o","h","l","c","v"),cols)},
            "px": sig(px, 8) if observed else cols[3][-1],
            "qAt": int(qt) if observed else None, "qCheckedAt": int(now) if observed else None,
            "quoteDay": int(exchange_day(qt, meta)) if observed else None,
            "pcur": meta.get("currency") or "", "tz": meta.get("exchangeTimezoneName") or "",
-           "splitDays": [int(x) for x in split_days], "priceSchema": DATA_SCHEMA}
+           "splitDays": [int(x) for x in split_days], "dividends": sorted(dividends, key=lambda x:x["day"]),
+           "dividendFrom": int(all_days[0]), "priceSchema": DATA_SCHEMA, "intelPriceSchema": INTEL_SCHEMA}
+    hist_cols=list(zip(*(bars[day] for day in all_days)))
+    out["history"]={"d":[int(day) for day in all_days],"ts":[starts[day] for day in all_days],
+                    **{k:[sig(v,6 if k!="v" else 8) for v in col] for k,col in zip(("o","h","l","c","v"),hist_cols)}}
     return out
 
 def gaps(days):
@@ -504,7 +523,7 @@ def one(yf, sym, seg, full):
         rec.update({"n": CRYPTO_NAMES.get(sym, sym), "ex": "Crypto", "cur": "USD", "fcur": "USD",
                     "sector": "Crypto", "industry": "", "fin": {"years": []},
                     "fAt": datetime.now(timezone.utc).strftime("%Y-%m-%d")})
-    elif not age_ok or old.get("fundSchema") != DATA_SCHEMA or hist_ok(old) is None:
+    elif not age_ok or old.get("fundSchema") != DATA_SCHEMA or old.get("intelSchema") != INTEL_SCHEMA or (seg!="etf" and hist_ok(old) is None):
         try:
             rec.update(fetch_fundamentals(yf, sym))
             fresh_f = True
@@ -514,7 +533,7 @@ def one(yf, sym, seg, full):
             print(f"  {sym}: fundamentals failed: {str(e)[:100]}")
     rec.update(fetch_prices(yf, sym))
     rec["s"] = sym
-    rec["seg"] = "crypto" if is_crypto_sym(sym) else (seg or guess_segment(rec.get("sector"), rec.get("industry")))
+    rec["seg"] = "crypto" if is_crypto_sym(sym) else "etf" if seg=="etf" or rec.get("quoteType")=="ETF" else (seg or guess_segment(rec.get("sector"), rec.get("industry")))
     save_cache(sym, rec)
     return rec, fresh_f
 
@@ -525,7 +544,8 @@ DEF_RULES = {"minDrop": 15, "rsiLow": 35, "rsiTurn": 40, "minBounce": 3, "maxBou
              "roeOn": True, "roe": 12, "roeBank": 10, "pmOn": True, "pm": 8, "revGOn": True, "revG": 0,
              "epsGOn": False, "epsG": 0, "deOn": True, "de": 150, "crOn": False, "cr": 1, "fcfOn": True,
              "histOn": True, "valOn": True, "pe": 30, "pbBank": 2, "mcap": 2, "strict": True,
-             "rr": 2, "atrMult": 1, "minActualRR": 1.5}
+             "rr": 2, "atrMult": 1, "minActualRR": 1.5, "intelligenceOn": True, "minQualityScore": 70, "minCoverage": 75,
+             "confirmVolume": False, "minVolumeRatio": 1.2, "confirmMacd": False}
 RULES_FILE = os.path.join(HERE, "alert_rules.json")
 STATE_FILE = os.path.join(DATA_DIR, "alerts_state.json")
 SETTINGS_FILE = os.path.join(HERE, "alert_settings.txt")
@@ -596,7 +616,9 @@ def status(t, R):
     long_bad = R["trendGuard"] and t["slope"] < -R["maxSlope"] / 100
     rsi, rsi3, rmin = t["rsi"], t["rsi3"], t["rsiMin"]
     rising = rsi is not None and rsi3 is not None and rsi > rsi3
-    turned = (rmin is not None and rmin <= R["rsiLow"] and rising and rsi >= R["rsiTurn"]
+    # A confirmed turn (RSI back above rsiTurn, price above SMA20) stays a turn during a
+    # small pullback; "rising" only qualifies the earlier "near" state.
+    turned = (rmin is not None and rmin <= R["rsiLow"] and rsi is not None and rsi >= R["rsiTurn"]
               and t["bounce"] >= R["minBounce"] / 100 and (not R["aboveSma20"] or t["last"] > t["sma20"]))
     near = rmin is not None and rmin <= R["rsiLow"] + 5 and rising and t["bounce"] > 0
     if (turned or near) and long_bad:
@@ -626,11 +648,22 @@ def actual_rr(lv, px):
     return (lv["tp1"] - px) / (px - lv["stop"])
 
 
+def bars_recent(s):
+    """Indicators must come from recent completed bars, not a suspended or stale history."""
+    try:
+        gap = (datetime.strptime(str(s["quoteDay"]), "%Y%m%d") - datetime.strptime(str(last_date(s)), "%Y%m%d")).days
+    except (KeyError, TypeError, ValueError):
+        return False
+    return gap <= (2 if s.get("seg") == "crypto" else 7)
+
+
 def price_fresh(s, now=None):
     now = time.time() if now is None else now
     at, checked = s.get("qAt"), s.get("qCheckedAt")
     limit = 36 if s.get("seg") == "crypto" else MAX_QUOTE_AGE_HOURS
     return (s.get("priceSchema") == DATA_SCHEMA and finite(at) and finite(checked)
+            and finite(s.get("quoteDay")) and s["quoteDay"] >= last_date(s)
+            and bars_recent(s)
             and -300 <= now-at <= limit*3600 and -300 <= now-checked <= MAX_CHECK_AGE_HOURS*3600)
 
 
@@ -679,13 +712,31 @@ def hist_ok(s):
 def fund_pass(s, R, fx):
     if s.get("seg") == "crypto":
         return True  # คริปโตไม่มีพื้นฐานให้ตรวจ ใช้แค่จุดกลับตัวของราคา
+    if inv.regime(s) == "etf":
+        return False
     b, fi = is_bank(s), is_fin(s)
-    nl = fi or s.get("seg") in ("reit", "util")
+    nl = fi or s.get("seg") == "util" or inv.regime(s)=="reit"
     res = []
     g = s.get
 
     def add(v, ok):
         res.append(None if not finite(v) else bool(ok))
+    if inv.regime(s) == "reit":
+        # Corporate ROE/P-E do not describe REIT operating performance; require
+        # company-sourced recurring earnings, leverage and occupancy.
+        m=s.get("verifiedMetrics") or {}
+        affo,occ,lev,g = (m.get(k) for k in ("affoPerShare","occupancy","netDebtEbitda","affoGrowth"))
+        add(affo, finite(affo) and affo>0)
+        add(occ, finite(occ) and occ>=.90)
+        add(lev, finite(lev) and 0<=lev<=6.5)
+        add(g, finite(g) and g>=0)
+        if R["valOn"]:
+            v=inv.ratio(s.get("px"),affo)
+            add(v, finite(v) and 0<v<=R["pe"])
+        r=rate_of(s.get("cur") or s.get("pcur"),fx)
+        mu=s["mcap"]*r if finite(s.get("mcap")) and finite(r) else None
+        add(mu,finite(mu) and mu>=R["mcap"]*1e9)
+        return all(x is True for x in res)
     if R["roeOn"]:
         add(g("roe"), g("roe") is not None and g("roe") >= (R["roeBank"] if b else R["roe"]) / 100)
     if R["pmOn"] and not b:
@@ -725,7 +776,7 @@ RULE_BOUNDS = {"minDrop": (0,95), "rsiLow": (0,100), "rsiTurn": (0,100), "minBou
                "maxBounce": (0,100), "maxSlope": (0,100), "roe": (-100,200), "roeBank": (-100,200),
                "pm": (-100,100), "revG": (-100,1000), "epsG": (-100,1000), "de": (0,10000),
                "cr": (0,100), "pe": (0.01,1000), "pbBank": (0.01,100), "mcap": (0,100000),
-               "rr": (.1,20), "atrMult": (0,20), "minActualRR": (.1,20)}
+               "rr": (.1,20), "atrMult": (0,20), "minActualRR": (.1,20), "minQualityScore": (0,100), "minCoverage": (75,100), "minVolumeRatio": (.1,20)}
 
 
 def normalize_rules(user):
@@ -838,6 +889,47 @@ def fp(v):
     return f"{v:,.{d}f}"
 
 
+METRICS_FILE = os.path.join(HERE, "verified_metrics.json")
+
+def enrich_stocks(stocks,fx,asof=None):
+    asof = asof or datetime.now(timezone.utc).date()
+    try:
+        with open(METRICS_FILE,encoding="utf-8") as f: manual=json.load(f)
+    except (OSError,ValueError):
+        manual={}
+    for s in stocks:
+        m=manual.get(s["s"],{}) if isinstance(manual,dict) else {}
+        # Only explicitly sourced and dated public metrics; avoid stale/future values.
+        try:
+            age=(asof-datetime.strptime(m["asOf"],"%Y-%m-%d").date()).days
+            if not 0<=age<=180 or not isinstance(m.get("source"),str) or not m["source"].startswith("https://"):
+                m={}
+        except (KeyError,TypeError,ValueError):
+            m={}
+        if m and m.get("currency") != (s.get("pcur") or s.get("cur")):
+            # Per-share values cannot be compared across currencies/ADR ratios.
+            m={k:v for k,v in m.items() if k not in ("affoPerShare","dividendPerShare")}
+        s["verifiedMetrics"]=m
+    peers=inv.peer_medians([s for s in stocks if fund_fresh(s)])
+    for s in stocks:
+        s["intelligence"]=inv.evaluate(s,fx,peers,asof)
+
+
+def intelligence_ready(s,R):
+    if inv.regime(s)=="crypto":return True
+    if inv.regime(s)=="etf":return False
+    if not R["intelligenceOn"]:return True
+    x=s.get("intelligence") or {}
+    return (finite(x.get("score")) and x["score"]>=R["minQualityScore"] and
+            finite(x.get("coverage")) and x["coverage"]>=R["minCoverage"])
+
+
+def confirm_technical(s,R):
+    t=(s.get("intelligence") or {}).get("technical") or {}
+    return (not R["confirmVolume"] or (finite(t.get("volumeRatio")) and t["volumeRatio"]>=R["minVolumeRatio"])) and (
+            not R["confirmMacd"] or (finite(t.get("macd")) and finite(t.get("macdSignal")) and t["macd"]>t["macdSignal"]))
+
+
 def run_alerts(stocks, fx, R, settings, now=None):
     now = time.time() if now is None else now
     stamp = datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="minutes")
@@ -897,7 +989,7 @@ def run_alerts(stocks, fx, R, settings, now=None):
             continue
         t = tech(s)
         st = status(t, R)
-        if st != "turn" or not fund_pass(s, R, fx):
+        if st != "turn" or not fund_pass(s, R, fx) or not intelligence_ready(s,R) or not confirm_technical(s,R):
             continue
         lv = levels(t, st, R)
         r = actual_rr(lv, px)
@@ -914,8 +1006,11 @@ def run_alerts(stocks, fx, R, settings, now=None):
                        f"{name} ({sym}) {'คริปโต: ราคาเท่านั้น | ' if s.get('seg') == 'crypto' else ''}อ้างอิง {fp(px)} {sg['cur']} | trigger {fp(lv['entry'])} | SL {fp(lv['stop'])} | TP1 {fp(lv['tp1'])} | R/R {r:.2f}"))
     # Missing from a partial refresh is not evidence the user removed a symbol.
     for title, msg in events:
-        notify(title, msg, settings)
         log.insert(0, {"at": stamp, "t": title, "m": msg})
+    if len(events)>8:
+        notify(f"{len(events)} เหตุการณ์สัญญาณจำลอง", " | ".join(f"{a}: {b}" for a,b in events[:8])+" | ดูเหตุการณ์ทั้งหมดในแอป",settings)
+    else:
+        for title,msg in events:notify(title,msg,settings)
     state = {"schemaVersion": DATA_SCHEMA, "started": state.get("started") or stamp,
              "active": active, "closed": closed[:60], "log": log[:80],
              "lastSignalDay": days, "checkedAt": stamp}
@@ -1029,7 +1124,11 @@ def collect(tick):
     return stocks
 
 
-def write_outputs(stocks, fx, alert_state, quiet=False, rules=None):
+# The page only needs closes, highs and lows (dates are rebuilt from d0/dg).
+SERVER_ONLY = {"history", "o", "v", "d", "dividends"}
+
+
+def write_outputs(stocks, fx, alert_state, quiet=False, rules=None, backtest_report=None):
     last_day = max((last_date(r) for r in stocks if r.get("d0")), default=None)
     out = {
         "source": "Yahoo Finance",
@@ -1038,7 +1137,8 @@ def write_outputs(stocks, fx, alert_state, quiet=False, rules=None):
         "builtAt": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "lastPriceDay": str(last_day) if last_day else "",
         "fx": fx,
-        "stocks": stocks,
+        "stocks": [{k:v for k,v in r.items() if k not in SERVER_ONLY} for r in stocks],
+        "backtest": backtest_report,
     }
     if alert_state:
         out["signals"] = {"active": list(alert_state.get("active", {}).values()),
@@ -1066,6 +1166,52 @@ def write_outputs(stocks, fx, alert_state, quiet=False, rules=None):
     return last_day
 
 
+BACKTEST_CACHE = os.path.join(DATA_DIR,"backtest_cache.json")
+FORWARD_ARCHIVE = os.path.join(DATA_DIR,"forward_archive.json")
+BACKTEST_REPORT = os.path.join(DATA_DIR,"backtest_report.json")
+BENCHMARK_FILE = os.path.join(DATA_DIR,"benchmark_histories.json")
+
+
+def read_json_file(path):
+    try:
+        with open(path,encoding="utf-8") as f:return json.load(f)
+    except (OSError,ValueError):
+        return {}
+
+
+def write_json_file(path,data):
+    with open(path+".tmp","w",encoding="utf-8") as f:json.dump(data,f,ensure_ascii=False,allow_nan=False)
+    os.replace(path+".tmp",path)
+
+
+def update_benchmarks(yf,now):
+    bm=read_json_file(BENCHMARK_FILE)
+    for symbol in bt.BENCHMARKS.values():
+        old=bm.get(symbol) or {}
+        # Refresh no more than once per 6 hours; never substitute another index.
+        if old.get("history") and now-(old.get("checkedAt") or 0)<6*3600:continue
+        try:
+            b=fetch_prices(yf,symbol,now)
+            bm[symbol]={"checkedAt":now,"history":b["history"]}
+        except Exception as e:
+            print(f"benchmark {symbol}: {str(e)[:120]}")
+    write_json_file(BENCHMARK_FILE,bm)
+    return {s:b.get("history") for s,b in bm.items()}
+
+
+def build_backtest(stocks,fx,rules,yf=None,capture=False):
+    now=time.time()
+    archive=read_json_file(FORWARD_ARCHIVE)
+    if capture:
+        bt.capture_signals(stocks,fx,rules,archive,now)
+        write_json_file(FORWARD_ARCHIVE,archive)
+    bm=update_benchmarks(yf,now) if yf else {s:b.get("history") for s,b in read_json_file(BENCHMARK_FILE).items()}
+    report,cache=bt.report(stocks,bm,rules,read_json_file(BACKTEST_CACHE),archive,now)
+    write_json_file(BACKTEST_CACHE,cache)
+    write_json_file(BACKTEST_REPORT,report)
+    return report
+
+
 def main():
     args = [a for a in sys.argv[1:]]
     full = "--full" in args
@@ -1077,6 +1223,14 @@ def main():
     except OSError:
         pass
     settings = read_settings()
+    if "--backtest-only" in args:
+        stocks=collect(read_tickers(TICKERS_FILE))
+        if not stocks:
+            print("ไม่มี OHLC cache สำหรับ backtest; ต้องดึงข้อมูลจริงก่อน")
+            return 1
+        report=build_backtest(stocks,{},load_rules())
+        print(f"Backtest: {report['tested']} symbols; {report['skipped']} insufficient; {BACKTEST_REPORT}")
+        return 0 if report["tested"] else 1
     if "--test-notify" in args:
         notify("แอปคัดหุ้น", "การแจ้งเตือนทำงานแล้ว จะเตือนเมื่อหุ้นถึงจุดเข้า เป้าหมาย หรือจุดตัดขาดทุน", settings)
         return 0
@@ -1109,7 +1263,7 @@ def main():
     bad = []
     try:
         if quick:
-            missing = [(s, g) for s, g in tick if (load_cache(s) or {}).get("priceSchema") != DATA_SCHEMA]
+            missing = [(s,g) for s,g in tick if (load_cache(s) or {}).get("priceSchema") != DATA_SCHEMA or not (load_cache(s) or {}).get("history")]
             if missing:
                 print(f"มีหุ้นใหม่ในรายชื่อ {len(missing)} ตัว กำลังดึงข้อมูลเต็ม", flush=True)
                 _, bad = fetch_all(yf, missing, False)
@@ -1146,8 +1300,14 @@ def main():
     with open(INFO_FILE, "w", encoding="utf-8") as f:
         json.dump(info, f)
     rules = load_rules()
+    enrich_stocks(stocks,fx)
     alert_state = run_alerts(stocks, fx, rules, settings) if stocks else None
-    last_day = write_outputs(stocks, fx, alert_state, quiet=alerts_mode, rules=rules)
+    try:
+        backtest_report = build_backtest(stocks,fx,rules,yf,capture=True)
+    except Exception as e:
+        print(f"Backtest unavailable: {type(e).__name__}: {e}")
+        backtest_report = None
+    last_day = write_outputs(stocks, fx, alert_state, quiet=alerts_mode, rules=rules, backtest_report=backtest_report)
     if not alerts_mode:
         print(f"\nเสร็จแล้ว: มีข้อมูล {len(stocks)} หุ้น (ราคาล่าสุดวันที่ {last_day})")
     if bad:

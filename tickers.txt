@@ -35,6 +35,8 @@ KLAC | semi
 ARM | semi
 TSM | semi
 ASML | semi
+STRL | indus
+MSGS | comm
 JPM | bank
 BAC | bank
 WFC | bank
@@ -267,3 +269,7 @@ SPALI.BK | reit
 # ไม่มีงบการเงิน แอปใช้แค่สัญญาณราคา (จุดกลับตัว จุดเข้า ตัดขาดทุน TP)
 BTC-USD | crypto
 ETH-USD | crypto
+
+# ================= ETFs (ติดตามราคาแยก ไม่ใช้เกณฑ์งบบริษัท) =================
+VOO | etf
+SCHD | etf

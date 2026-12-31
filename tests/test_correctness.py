@@ -44,6 +44,7 @@ class Tests(unittest.TestCase):
                     a=[series("TotalRevenue",[100,120,130])]
                 elif "type=annualDilutedEPS&" in url:
                     a=[series("DilutedEPS",[1,2,3])]
+                elif "type=annualOperatingIncome" in url:a=[]
                 else: raise AssertionError(url)
                 return {"timeseries":{"result":a}}
         x=u.fetch_annual_financials(Yahoo(),"X")
@@ -59,15 +60,15 @@ class Tests(unittest.TestCase):
         s=stock(); t={"last":100,"sma20":95,"low20":90,"atr":2,"hi":130}
         with tempfile.TemporaryDirectory() as tmp, patch.object(u,"STATE_FILE",str(pathlib.Path(tmp)/"state.json")), patch.object(u,"tech",return_value=t),patch.object(u,"status",return_value="turn"),patch.object(u,"notify"):
             s["px"]=95.5
-            st=u.run_alerts([s],{"USD":1},u.DEF_RULES,{},NOW)
+            st=u.run_alerts([s],{"USD":1},{**u.DEF_RULES,"intelligenceOn":False},{},NOW)
             self.assertEqual(st["active"]["TEST"]["entry"],95.5)
             self.assertEqual(st["active"]["TEST"]["trigger"],95)
             self.assertTrue(st["active"]["TEST"]["simulated"])
             s.update(px=80,qAt=NOW+60,qCheckedAt=NOW+60)
-            st=u.run_alerts([s],{"USD":1},u.DEF_RULES,{},NOW+60)
+            st=u.run_alerts([s],{"USD":1},{**u.DEF_RULES,"intelligenceOn":False},{},NOW+60)
             self.assertFalse(st["active"])
             s.update(px=95.5,qAt=NOW+120,qCheckedAt=NOW+120)
-            self.assertFalse(u.run_alerts([s],{"USD":1},u.DEF_RULES,{},NOW+120)["active"])
+            self.assertFalse(u.run_alerts([s],{"USD":1},{**u.DEF_RULES,"intelligenceOn":False},{},NOW+120)["active"])
     def test_rule_validation(self):
         r=u.normalize_rules({"rr":-2,"rsiLow":95,"rsiTurn":20,"strict":False,"minBounce":30,"maxBounce":3})
         for k in ("rr","rsiLow","rsiTurn","strict","minBounce","maxBounce"):self.assertEqual(r[k],u.DEF_RULES[k])
