@@ -1,4 +1,4 @@
-name: Claude review of PR 11-14 on real data (read-only, no deploy)
+name: Claude check of the deployed data (read-only, no deploy)
 on:
   push:
     branches: [claude/review-phases]
@@ -11,23 +11,14 @@ concurrency:
 jobs:
   review:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     env:
       TZ: Asia/Bangkok
-      RUN_DIRS: q15
     steps:
       - uses: actions/checkout@v4
         with: {path: rv}
       - uses: actions/checkout@v4
-        with: {ref: chatgpt/phase-4a-filing-audit, path: q11}
-      - uses: actions/checkout@v4
-        with: {ref: chatgpt/phase-4b-walk-forward, path: q12}
-      - uses: actions/checkout@v4
-        with: {ref: chatgpt/phase-4c-valuation, path: q13}
-      - uses: actions/checkout@v4
-        with: {ref: chatgpt/phase-4d-long-term-signals, path: q14}
-      - uses: actions/checkout@v4
-        with: {ref: claude/review-fixes-4, path: q15}
+        with: {ref: main, path: p5}
       - name: Restore the production data cache (read-only)
         uses: actions/cache/restore@v4
         with:
@@ -38,60 +29,29 @@ jobs:
         with: {python-version: "3.12"}
       - uses: actions/setup-node@v4
         with: {node-version: "22"}
-      - run: pip install --quiet curl_cffi
-      - name: Unit tests
+      - name: Inspect deployed data
         run: |
           mkdir -p logs out
-          for d in $RUN_DIRS; do (cd $d && python -m unittest discover -s tests > ../logs/$d-tests.log 2>&1; echo "$d tests exit $?" | tee -a ../logs/summary.txt); done
-      - name: Real Yahoo update with each version, each starting from a copy of the production data
-        run: |
-          for d in $RUN_DIRS; do
-            rm -rf $d/data; cp -r data $d/data; rm -f $d/data/build_info.json
-            s=$(date +%s); (cd $d && timeout 1200 python -u update_data.py --alerts > ../logs/$d-run1.log 2>&1); e=$?
-            echo "$d full exit $e seconds $(( $(date +%s)-s ))" | tee -a logs/summary.txt
-            s=$(date +%s); (cd $d && timeout 300 python -u update_data.py --alerts > ../logs/$d-run2.log 2>&1); e=$?
-            echo "$d quick exit $e seconds $(( $(date +%s)-s ))" | tee -a logs/summary.txt
-            sleep 20
-          done
-      - name: Walk-forward validation (PR 12+)
-        run: |
-          for d in ; do s=$(date +%s); (cd $d && timeout 900 python -u update_data.py --validate-strategy > ../logs/$d-validate.log 2>&1); e=$?; echo "$d validate exit $e seconds $(( $(date +%s)-s ))" | tee -a logs/summary.txt; done
-      - name: Analyze
-        run: python rv/review/analyze.py out $RUN_DIRS > logs/analyze.txt 2>&1 || true
-      - name: Extra facts
-        run: |
-          python3 - <<'PY' > logs/extra.txt 2>&1 || true
-          import json,collections
-          for d in ("q15",):
-              D=json.load(open(f"{d}/data/stocks.json")); st=D["stocks"]
-              fa=collections.Counter((s.get("filingAudit") or {}).get("status") for s in st)
-              print(d,"filingAudit",dict(fa),"size",len(json.dumps(D,separators=(',',':'),ensure_ascii=False)))
-              for s in st:
-                  a=s.get("filingAudit") or {}
-                  if a.get("status") not in (None,"unverified","not_applicable"): print("  ",s["s"],a.get("status"),a.get("issues"),[ (m["providerEnd"],m["filingEnd"]) for m in a.get("matchedPeriods",[])], "yahooRev",(s.get("fin") or {}).get("rev"),(s.get("fin") or {}).get("periods"))
-              if d in ("q13","q14","q15"):
-                  vs=collections.Counter((s.get("valuation") or {}).get("status") for s in st)
-                  rs=collections.Counter((s.get("valuation") or {}).get("reason") for s in st)
-                  print("  valuation",dict(vs),dict(rs))
-                  for s in st:
-                      v=s.get("valuation") or {}
-                      if v.get("scenarios") and s["s"] in ("NVDA","MSFT","AAPL","GOOGL","0700.HK","PTT.BK","CPALL.BK","KO","JNJ","WMT","AMZN","META","KBANK.BK","AOT.BK","ADVANC.BK","1299.HK"):
-                          print("   ",s["s"],v["status"],"px",s.get("px"),"low/mid/high",round(v["low"],1),round(v["mid"],1),round(v["high"],1),"entryMax",round(v["entryMax"],1),"g",round(v["growthInput"],3),"peerPE",round(v["peerMedian"],1),"n",v["peerCount"],"eps",v["perShare"])
-              if d in ("q14","q15"):
-                  ls=collections.Counter(s.get("longTermStatus") for s in st); print("  longTermStatus",dict(ls))
-                  print("  candidates/watch",[(s["s"],s.get("longTermStatus")) for s in st if s.get("longTermStatus") in ("candidate","watch")])
-          for d in ("q15",):
-              try:
-                  V=json.load(open(f"{d}/data/strategy_validation.json"))
-                  print(d,"validation",V.get("status"),"eligible",V.get("eligible"),"baseline",V.get("baseline"),"selected",V.get("selected"))
-                  for f in V.get("folds",[]): print("   fold",f["testStart"],"pick",f["selected"],"testBase",{k:f["testBaseline"].get(k) for k in ("symbols","trades","medianReturn","medianBenchmark","earlyStopRate")})
-                  for m in V.get("markets",[]): print("   ",m["market"],{k:m["baseline"].get(k) for k in ("symbols","trades","medianReturn","medianExcess","winRate")})
-              except Exception as e: print(d,"validation missing",e)
+          mv data p5/data
+          ls -la p5/data | grep -v cache
+          python3 - <<'PY' > logs/deployed.txt 2>&1
+          import json,os
+          D=json.load(open("p5/data/stocks.json"))
+          print("builtAt",D.get("builtAt"),"lastPriceDay",D.get("lastPriceDay"),"schema",D.get("schemaVersion"),"n",len(D["stocks"]))
+          s0=D["stocks"][0]; print("keys",sorted(s0.keys()))
+          print("size",os.path.getsize("p5/data/stocks.json"))
+          b=D.get("backtest"); print("backtest", None if b is None else {k:b.get(k) for k in ("tested","skipped","costPerSide")})
+          if b:
+              for m in b["markets"]: print(" ",{k:(round(v,3) if isinstance(v,float) else v) for k,v in m.items()})
+          sg=D.get("signals") or {}; print("signals active",len(sg.get("active") or []),"closed",[(x.get("s"),x.get("end")) for x in (sg.get("closed") or [])[:12]])
+          print("log",[x.get("t") for x in (sg.get("log") or [])[:8]])
+          ac=json.load(open("p5/data/alerts_state.json")); print("state schema",ac.get("schemaVersion"),"active",list(ac.get("active",{}).keys()))
+          import collections
+          print("filingAudit",dict(collections.Counter((s.get("filingAudit") or {}).get("status") for s in D["stocks"])))
+          print("valuation",dict(collections.Counter((s.get("valuation") or {}).get("status") for s in D["stocks"])))
+          print("longTerm",dict(collections.Counter(s.get("longTermStatus") for s in D["stocks"])))
+          v=(b or {}).get("validation"); print("validation",None if not v else (v.get("version"),v.get("status"),v.get("baseline",{}).get("avgTrade")))
           PY
-      - name: Print results into the log
-        if: always()
-        run: |
-          cat logs/summary.txt logs/extra.txt || true
-          tail -n 15 logs/*-run1.log logs/*-validate.log || true
-          tar -czf res.tgz out logs
-          echo "=====BEGIN-RESULTS====="; base64 -w 4000 res.tgz; echo "=====END-RESULTS====="
+          python rv/review/analyze.py out p5 > logs/analyze.txt 2>&1 || true
+          cat logs/deployed.txt
+          python3 -c "import json;s=json.load(open('out/summary.json'))['p5'];print('err',s.get('error'),'jsErr',s.get('jsError'),'jsDiff',s.get('jsParityDiffCount'),s.get('jsParityDiffs',[])[:5]);print('jsReady',s.get('jsReady'));[print(m,{k:c.get(k) for k in ('n','st_turn','fund','ready','priceFresh','intelPass')}) for m,c in s['byMarket'].items()]"
